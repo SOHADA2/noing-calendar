@@ -348,7 +348,9 @@
     .pb-st.sent { background: rgba(212,160,78,.18); color: var(--warn); }
     .pb-st.revise { background: rgba(201,119,102,.2); color: var(--err); }
     .pb-st.final, .pb-st.production { background: rgba(122,155,118,.2); color: var(--ok); }
-    .pb-st.published { color: var(--text-3); }
+    .pb-st.published, .pb-st.canceled { color: var(--text-3); }
+    .pb-st.reserved { background: rgba(110,138,166,.22); color: var(--info); }
+    .plan-board tr.pb-group td { cursor: default; background: none !important; padding: 18px 10px 8px; font-size: 12px; font-weight: 700; color: var(--text-3); border-bottom: 1px solid var(--border-2); }
     .pb-sub { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; font-weight: 400; }
     .pb-next { color: var(--text-2); line-height: 1.4; min-width: 160px; }
     .pb-when { white-space: nowrap; font-size: 12px; color: var(--text-3); }
@@ -2492,9 +2494,9 @@
         </div>
         <div class="filter-group">
           <span class="filter-label">상태</span>
-          <span class="pill active" data-pk="status" data-v="active">진행 중</span>
-          <span class="pill" data-pk="status" data-v="published">발행 완료</span>
-          <span class="pill" data-pk="status" data-v="all">전체</span>
+          <span class="pill active" data-pk="status" data-v="all" title="진행 중이 위, 진행 완료가 아래">전체</span>
+          <span class="pill" data-pk="status" data-v="active">진행 중</span>
+          <span class="pill" data-pk="status" data-v="done">진행 완료</span>
         </div>
         <div class="filter-group">
           <span class="filter-label">정렬</span>
@@ -3038,7 +3040,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.45.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.46.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -3219,6 +3221,7 @@ async function startFirestoreSync() {
   FB.onSnapshot(FB.collection(FB.db, 'contents'), snap => {
     contents = snap.docs.map(d => d.data());
     restoreInsightUrls(); restoreResvUrls(); saveLocal(); render(); mark('contents');
+    if (currentView === 'plans' && plansLoaded) renderPlans();   // 콘텐츠 기획 현황판도 달력 상태·일정으로 다시
   }, err => { console.error('contents sync:', err); setStatus('동기화 오류', 'err'); });
   FB.onSnapshot(FB.collection(FB.db, 'orders'), snap => {
     orders = snap.docs.map(d => sanitizeOrderDates(d.data()));
@@ -3879,7 +3882,7 @@ async function init() {
 let plans = [], plansLoaded = false;
 // 정렬(12.1 사장님: 진행 리스트가 뒤죽박죽 → 최근 작업한 게 위로). 고른 정렬은 이 브라우저에 기억
 let planSortSaved = 'recent'; try { planSortSaved = localStorage.getItem('cc-plan-sort') || 'recent'; } catch (e) {}
-const planF = { type: 'all', status: 'active', sort: planSortSaved === 'date' ? 'date' : 'recent' };
+const planF = { type: 'all', status: 'all', sort: planSortSaved === 'date' ? 'date' : 'recent' };
 document.querySelectorAll('#viewPlans .pill[data-pk="sort"]').forEach(x => x.classList.toggle('active', x.dataset.v === planF.sort));
 document.querySelectorAll('#viewPlans .pill[data-pk]').forEach(p => p.addEventListener('click', () => {
   document.querySelectorAll(`#viewPlans .pill[data-pk="${p.dataset.pk}"]`).forEach(x => x.classList.toggle('active', x === p));
@@ -3888,8 +3891,17 @@ document.querySelectorAll('#viewPlans .pill[data-pk]').forEach(p => p.addEventLi
   renderPlans();
 }));
 // 진행 단계(콘티 편집기 상단 단계 선택과 같음). 예전 콘티는 status(draft/done)로 짐작
-const PLAN_STAGE = { draft: '작성 중', sent: '담당자 확인 대기', revise: '수정 중', final: '확정', production: '제작 중', published: '발행 완료' };
-const planStage = p => PLAN_STAGE[p.stage] ? p.stage : (p.status === 'done' ? 'final' : 'draft');
+const PLAN_STAGE = { draft: '작성 중', sent: '담당자 확인 대기', revise: '수정 중', final: '확정', production: '제작 중', reserved: '예약 완료', published: '발행 완료', canceled: '취소' };
+// 달력 콘텐츠와 연결(12.1): 달력 상태가 발행완료·취소면 진행 완료로, 예약완료면 '예약 완료'. 발행일·시각도 달력 것을 씀
+const planCal = p => p.cid ? contents.find(c => String(c.id) === String(p.cid)) : null;
+function planStage(p) {
+  const s = PLAN_STAGE[p.stage] ? p.stage : (p.status === 'done' ? 'final' : 'draft');
+  if (p.calStatus === '발행완료') return 'published';
+  if (p.calStatus === '취소') return 'canceled';
+  if (p.calStatus === '예약완료' && s !== 'published') return 'reserved';
+  return s;
+}
+const planDone = p => ['published', 'canceled'].includes(planStage(p));
 async function loadPlans(force) {
   if (plansLoaded && !force) { renderPlans(); return; }
   const FB = await fbReady();
@@ -3921,7 +3933,7 @@ function planRow(p) {
   const type = p.type === 'cardnews' ? 'cardnews' : 'reels', st = planStage(p), dd = planDays(p);
   const tr = planEl('tr');
   if (dd != null && dd <= 2 && ['draft', 'sent', 'revise'].includes(st)) tr.classList.add('urgent');   // 발행이 코앞인데 확정 전
-  if (st === 'published') tr.classList.add('past');
+  if (st === 'published' || st === 'canceled') tr.classList.add('past');
   const c1 = planEl('td'); const cc = planEl('div', 'pb-c');
   const th = planEl('div', 'pb-th ' + type); th.append(planThumb(p)); cc.append(th);
   const tx = planEl('div'); tx.append(planEl('div', 'pb-co', [p.company, p.owner ? '담당 ' + p.owner : ''].filter(Boolean).join(' · ')), planEl('div', 'pb-ti', p.title || '(서비스명 없음)'));
@@ -3935,7 +3947,7 @@ function planRow(p) {
   const sp = planEl('span', 'pb-st ' + st, PLAN_STAGE[st]);
   if (st === 'sent' && p.sentAt) sp.append(planEl('span', 'pb-sub', `${p.sentVer || ''} · ${pmd(p.sentAt)} 보냄`));
   c5.append(sp);
-  const c6 = planEl('td', 'pb-next', p.next || ''); c6.dataset.k = '다음';
+  const c6 = planEl('td', 'pb-next', ['published', 'canceled'].includes(st) ? '' : (p.next || '')); c6.dataset.k = '다음';   // 완료된 건은 지난 할 일을 안 보임
   const c7 = planEl('td', 'pb-when'); c7.dataset.k = '마지막 작업';
   const u = p.updatedAt ? new Date(p.updatedAt) : null;
   c7.append(u ? `${u.getMonth() + 1}.${u.getDate()} ${String(u.getHours()).padStart(2, '0')}:${String(u.getMinutes()).padStart(2, '0')}` : '-');
@@ -3971,15 +3983,17 @@ function renderPlans(msg) {
   body.textContent = '';
   if (msg) { body.append(planEl('div', 'plans-empty', msg)); document.getElementById('plansCount').textContent = ''; return; }
   const q = (document.getElementById('planSearch').value || '').trim().toLowerCase();
-  const list = plans.filter(p => (planF.type === 'all' || (p.type || 'reels') === planF.type)
-    && (planF.status === 'all' || (planF.status === 'published') === (planStage(p) === 'published'))
+  const view = plans.map(p => { const c = planCal(p); return c ? { ...p, date: c.date || p.date, time: c.time || p.time, calStatus: c.status } : p; });
+  const list = view.filter(p => (planF.type === 'all' || (p.type || 'reels') === planF.type)
+    && (planF.status === 'all' || (planF.status === 'done') === planDone(p))
     && (!q || [p.title, p.company, p.owner, p.next].join(' ').toLowerCase().includes(q)));
   // 진행 중 = 발행 가까운 순(날짜 없는 건 뒤로) · 발행 완료 = 최근 순
   // 최근 작업순 = 마지막 저장이 최근인 것부터 · 발행일순 = 진행 중은 발행 가까운 순(날짜 없는 건 뒤로), 발행 완료는 최근 발행부터
   const key = p => p.date || '9999';
-  list.sort((a, b) => planF.sort === 'recent' ? (b.updatedAt || 0) - (a.updatedAt || 0)
-    : planF.status === 'published' ? (b.date || '').localeCompare(a.date || '') : key(a).localeCompare(key(b)) || (b.updatedAt || 0) - (a.updatedAt || 0));
-  document.getElementById('plansCount').textContent = `${list.length}건`;
+  const act = list.filter(p => !planDone(p)), done = list.filter(planDone);
+  act.sort((a, b) => planF.sort === 'recent' ? (b.updatedAt || 0) - (a.updatedAt || 0) : key(a).localeCompare(key(b)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  done.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || 0) - (a.updatedAt || 0));   // 진행 완료 = 최근 발행부터
+  document.getElementById('plansCount').textContent = `진행 중 ${act.length}건 · 완료 ${done.length}건`;
   if (!list.length) {
     const e = planEl('div', 'plans-empty', plans.length ? '조건에 맞는 콘티가 없습니다'
       : '아직 저장된 콘티가 없습니다.\n달력에서 릴스·카드뉴스 콘텐츠를 누르고 [콘티 만들기]를 누르거나, [+ 새 릴스 기획]·[+ 새 카드뉴스 기획]으로 시작하세요.');
@@ -3988,7 +4002,12 @@ function renderPlans(msg) {
   const t = planEl('table', 'plan-board'), hd = planEl('thead'), hr = planEl('tr');
   ['콘텐츠', '유형', '발행', '버전', '상태', '다음 할 일', '마지막 작업'].forEach(x => hr.append(planEl('th', null, x)));
   hd.append(hr); t.append(hd);
-  const tb = planEl('tbody'); list.forEach(p => tb.append(planRow(p))); t.append(tb); body.append(t);
+  const tb = planEl('tbody'); act.forEach(p => tb.append(planRow(p)));
+  if (done.length) {   // 진행 완료는 아래 칸으로
+    if (act.length) { const g = planEl('tr', 'pb-group'), gd = planEl('td', null, `진행 완료 · ${done.length}건`); gd.colSpan = 7; g.append(gd); tb.append(g); }
+    done.forEach(p => tb.append(planRow(p)));
+  }
+  t.append(tb); body.append(t);
 }
 
 // ── View switching ──
