@@ -558,6 +558,13 @@
       font-size: 10.5px; font-weight: 800; color: #10202e; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.55); pointer-events: none; }
     #stitchEditor .se-edge.top .se-pill { top: 5px; background: #6aa8ff; }
     #stitchEditor .se-edge.bot .se-pill { bottom: 5px; background: #f2a24b; }
+    #stitchEditor .se-band { position: absolute; left: 0; right: 0; z-index: 1; overflow: hidden; pointer-events: none;
+      background: repeating-linear-gradient(45deg, rgba(55,20,85,.84), rgba(55,20,85,.84) 9px, rgba(170,110,255,.78) 9px, rgba(170,110,255,.78) 18px); }
+    #stitchEditor .se-band-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 4; pointer-events: auto;
+      font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 0; background: rgba(0,0,0,.75); color: #fff; cursor: pointer; font-family: inherit; }
+    #stitchEditor .se-edge.cs .se-bar, #stitchEditor .se-edge.ce .se-bar { top: 0; background: #c58cff; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 6px rgba(197,140,255,.8); }
+    #stitchEditor .se-edge.cs .se-pill { bottom: 5px; background: #c58cff; }
+    #stitchEditor .se-edge.ce .se-pill { top: 5px; background: #c58cff; }
     #stitchEditor .se-num { position: absolute; top: 4px; left: 4px; z-index: 2; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; font-weight: 700; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 
     /* 연도/월 기간 필터 바 */
@@ -3041,7 +3048,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.47.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.48.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -8090,7 +8097,10 @@ function renderInsightThumbs() {
   const btn = document.getElementById('insightReportBtn');
   if (btn) btn.style.display = insightEditUrls.length ? '' : 'none';
   const stitchBtn = document.getElementById('insightStitchBtn');
-  if (stitchBtn) stitchBtn.style.display = insightEditUrls.length >= 2 ? '' : 'none';
+  if (stitchBtn) {
+    stitchBtn.style.display = insightEditUrls.length ? '' : 'none';
+    stitchBtn.textContent = insightEditUrls.length >= 2 ? '✂️ 이어붙이기(편집)' : '✂️ 자르기(편집)';
+  }
 }
 function removeInsight(i) { insightEditUrls.splice(i, 1); renderInsightThumbs(); }
 
@@ -8220,7 +8230,7 @@ function autoCrops(norm) {
 let _editor = null;   // { norm, W, scale, dispW, crops, dispSrc }
 async function stitchInsights() {
   const urls = insightEditUrls.slice();
-  if (urls.length < 2) return;
+  if (!urls.length) return;
   if (urls.some(u => !insightB64[u])) { alert('일부 이미지의 원본이 이 기기에 없어 편집할 수 없어요.\n해당 이미지를 이 기기에서 다시 추가한 뒤 시도해주세요.'); return; }
   showToast('불러오는 중...');
   try {
@@ -8228,7 +8238,7 @@ async function stitchInsights() {
     const W = Math.min(...cvs.map(c => c.width));
     const norm = cvs.map(c => c.width === W ? c : scaleCanvasW(c, W));
     const dispW = Math.min(340, W), scale = dispW / W;
-    _editor = { norm, W, dispW, scale, crops: norm.map(() => ({ top: 0, bottom: 0 })), dispSrc: norm.map(c => c.toDataURL('image/jpeg', 0.9)) };
+    _editor = { norm, W, dispW, scale, crops: norm.map(() => ({ top: 0, bottom: 0, cuts: [] })), dispSrc: norm.map(c => c.toDataURL('image/jpeg', 0.9)) };
     openStitchEditor();
   } catch (e) { alert('불러오기 실패: ' + e.message); }
 }
@@ -8236,10 +8246,12 @@ function openStitchEditor() {
   let ov = document.getElementById('stitchEditor');
   if (!ov) { ov = document.createElement('div'); ov.id = 'stitchEditor'; ov.className = 'modal-overlay'; ov.onclick = (e) => { if (e.target === ov) ov.classList.remove('open'); }; document.body.appendChild(ov); }
   ov.innerHTML = `<div class="modal" style="width:420px;max-width:96vw">
-    <div class="modal-head"><h3>✂️ 캡쳐 정리</h3><button class="icon-btn" onclick="document.getElementById('stitchEditor').classList.remove('open')">✕</button></div>
-    <div style="font-size:12px;color:var(--text-3);margin-bottom:8px">선을 드래그해 자를 위치를 정하세요. <b style="color:#6aa8ff">파란 선</b> 위쪽 · <b style="color:#f2a24b">주황 선</b> 아래쪽의 <b style="color:#e06a60">빗금친 부분이 삭제</b>되고, 선 안쪽만 남습니다. (겹치는 부분·상단 표시줄 정리용)</div>
+    <div class="modal-head"><h3>✂️ ${_editor.norm.length > 1 ? '캡쳐 정리' : '캡쳐 자르기'}</h3><button class="icon-btn" onclick="document.getElementById('stitchEditor').classList.remove('open')">✕</button></div>
+    <div style="font-size:12px;color:var(--text-3);margin-bottom:8px;line-height:1.6">선을 드래그해 자를 위치를 정하세요. <b style="color:#6aa8ff">파란 선</b> 위쪽 · <b style="color:#f2a24b">주황 선</b> 아래쪽의 빗금친 부분이 삭제됩니다.<br>
+      가운데를 빼려면 <b style="color:#c58cff">✂ 중간 구간 자르기</b>: 지금 보이는 위치에 보라색 구간이 생기고, 두 선을 끌어 범위를 정하면 그 부분이 빠지고 위아래가 이어붙습니다.</div>
     <div class="se-stack" id="seStack"></div>
     <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn" style="font-size:11px;padding:5px 9px;border-color:#c58cff;color:#d9b8ff" onclick="editorAddCut()">✂ 중간 구간 자르기</button>
       <button class="btn" style="font-size:11px;padding:5px 9px" onclick="editorAuto()">🔄 자동 맞춤</button>
       <button class="btn" style="font-size:11px;padding:5px 9px" onclick="editorReset()">초기화</button>
     </div>
@@ -8259,6 +8271,10 @@ function renderEditorStack() {
       <div class="se-cut bot" style="height:${cr.bottom * scale}px">${cr.bottom ? '<span class="se-cutlabel">✕ 이 부분 삭제</span>' : ''}</div>
       <div class="se-edge top" data-idx="${i}" data-which="top" style="top:${cr.top * scale}px"><div class="se-bar"></div><div class="se-pill">▲ 위 경계 ↕ 드래그</div></div>
       <div class="se-edge bot" data-idx="${i}" data-which="bottom" style="bottom:${cr.bottom * scale}px"><div class="se-bar"></div><div class="se-pill">▼ 아래 경계 ↕ 드래그</div></div>
+      ${(cr.cuts || []).map((ct, k) => `
+      <div class="se-band" data-k="${k}" style="top:${ct.y0 * scale}px;height:${(ct.y1 - ct.y0) * scale}px"><span class="se-cutlabel">✕ 이 구간 삭제 → 위아래 이어붙임</span><button type="button" class="se-band-x" onclick="editorRemoveCut(${i}, ${k})">되돌리기</button></div>
+      <div class="se-edge cs" data-idx="${i}" data-which="cs" data-k="${k}" style="top:${ct.y0 * scale}px"><div class="se-bar"></div><div class="se-pill">▲ 자를 구간 시작 ↕</div></div>
+      <div class="se-edge ce" data-idx="${i}" data-which="ce" data-k="${k}" style="top:${ct.y1 * scale}px"><div class="se-bar"></div><div class="se-pill">▼ 자를 구간 끝 ↕</div></div>`).join('')}
       <div class="se-num">${i + 1}</div>
     </div>`;
   }).join('');
@@ -8267,8 +8283,11 @@ function renderEditorStack() {
 let _drag = null;
 function editorHandleDown(e) {
   e.preventDefault();
-  const idx = +this.dataset.idx, which = this.dataset.which;
-  _drag = { idx, which, startY: e.clientY, startVal: _editor.crops[idx][which], img: this.closest('.se-img'), line: this };
+  const idx = +this.dataset.idx, which = this.dataset.which, k = +this.dataset.k;
+  const cr = _editor.crops[idx];
+  const startVal = which === 'cs' ? cr.cuts[k].y0 : which === 'ce' ? cr.cuts[k].y1 : cr[which];
+  const stack = document.getElementById('seStack');
+  _drag = { idx, which, k, startY: e.clientY, startVal, startScroll: stack.scrollTop, stack, img: this.closest('.se-img'), line: this };
   try { this.setPointerCapture(e.pointerId); } catch (_) {}
   document.addEventListener('pointermove', editorHandleMove);
   document.addEventListener('pointerup', editorHandleUp);
@@ -8277,7 +8296,22 @@ function editorHandleMove(e) {
   if (!_drag) return;
   const { norm, crops, scale } = _editor;
   const c = norm[_drag.idx];
-  let delta = (e.clientY - _drag.startY) / scale;
+  // 창 위·아래 끝까지 끌면 목록을 같이 스크롤 (긴 캡쳐 한 장도 끝까지 끌 수 있게)
+  const sr = _drag.stack.getBoundingClientRect();
+  if (e.clientY > sr.bottom - 28) _drag.stack.scrollTop += 16;
+  else if (e.clientY < sr.top + 28) _drag.stack.scrollTop -= 16;
+  const moved = (e.clientY - _drag.startY) + (_drag.stack.scrollTop - _drag.startScroll);
+  if (_drag.which === 'cs' || _drag.which === 'ce') {
+    const cr = crops[_drag.idx], cut = cr.cuts[_drag.k];
+    let v = Math.round(_drag.startVal + moved / scale);
+    if (_drag.which === 'cs') { v = Math.max(cr.top, Math.min(v, cut.y1 - 10)); cut.y0 = v; }
+    else { v = Math.max(cut.y0 + 10, Math.min(v, c.height - cr.bottom)); cut.y1 = v; }
+    _drag.line.style.top = (v * scale) + 'px';
+    const band = _drag.img.querySelector(`.se-band[data-k="${_drag.k}"]`);
+    if (band) { band.style.top = (cut.y0 * scale) + 'px'; band.style.height = ((cut.y1 - cut.y0) * scale) + 'px'; }
+    return;
+  }
+  let delta = moved / scale;
   if (_drag.which === 'bottom') delta = -delta;  // 아래 선은 위로 끌면 증가
   const other = _drag.which === 'top' ? crops[_drag.idx].bottom : crops[_drag.idx].top;
   const v = Math.max(0, Math.min(Math.round(_drag.startVal + delta), c.height - other - 20));
@@ -8290,14 +8324,52 @@ function editorHandleMove(e) {
   else _drag.line.style.bottom = off + 'px';
 }
 function editorHandleUp() { _drag = null; document.removeEventListener('pointermove', editorHandleMove); document.removeEventListener('pointerup', editorHandleUp); }
-function editorAuto() { _editor.crops = autoCrops(_editor.norm); renderEditorStack(); }
-function editorReset() { _editor.crops = _editor.norm.map(() => ({ top: 0, bottom: 0 })); renderEditorStack(); }
+function editorAuto() { const old = _editor.crops; _editor.crops = autoCrops(_editor.norm).map((cr, i) => ({ ...cr, cuts: (old[i] && old[i].cuts) || [] })); renderEditorStack(); }
+function editorReset() { _editor.crops = _editor.norm.map(() => ({ top: 0, bottom: 0, cuts: [] })); renderEditorStack(); }
+// 지금 화면 가운데 보이는 사진·위치에 자를 구간을 하나 만든다
+function editorAddCut() {
+  const stack = document.getElementById('seStack');
+  const sr = stack.getBoundingClientRect(), cy = sr.top + sr.height / 2;
+  const imgs = [...stack.querySelectorAll('.se-img')];
+  if (!imgs.length) return;
+  const el = imgs.find(x => { const r = x.getBoundingClientRect(); return cy >= r.top && cy <= r.bottom; })
+    || imgs.reduce((b, x) => { const r = x.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - cy); return !b || d < b.d ? { el: x, d } : b; }, null).el;
+  const i = +el.dataset.idx, r = el.getBoundingClientRect();
+  const { norm, crops, scale } = _editor, c = norm[i], cr = crops[i];
+  const mid = Math.round((Math.max(r.top, Math.min(cy, r.bottom)) - r.top) / scale);
+  const half = Math.round(60 / scale);                       // 화면에서 약 120px 높이로 시작
+  const y0 = Math.max(cr.top, mid - half), y1 = Math.min(c.height - cr.bottom, mid + half);
+  if (y1 - y0 < 10) { showToast('이 위치에는 자를 구간을 만들 수 없어요'); return; }
+  (cr.cuts = cr.cuts || []).push({ y0, y1 });
+  const keep = stack.scrollTop; renderEditorStack(); stack.scrollTop = keep;
+}
+function editorRemoveCut(i, k) {
+  const stack = document.getElementById('seStack'), keep = stack.scrollTop;
+  _editor.crops[i].cuts.splice(k, 1);
+  renderEditorStack(); stack.scrollTop = keep;
+}
+// 위·아래 자르기와 가운데 자를 구간을 빼고 남는 구간들 [시작, 끝]
+function editorKeepRanges(c, cr) {
+  let ranges = [[cr.top, c.height - cr.bottom]];
+  (cr.cuts || []).map(ct => [ct.y0, ct.y1]).sort((a, b) => a[0] - b[0]).forEach(([a, b]) => {
+    const next = [];
+    ranges.forEach(([st, en]) => {
+      if (b <= st || a >= en) { next.push([st, en]); return; }
+      if (a > st) next.push([st, a]);
+      if (b < en) next.push([b, en]);
+    });
+    ranges = next;
+  });
+  return ranges.filter(([st, en]) => en - st >= 1);
+}
 function composeEditor() {
   const { norm, crops, W } = _editor;
-  const totalH = norm.reduce((s, c, i) => s + Math.max(1, c.height - crops[i].top - crops[i].bottom), 0);
+  const parts = [];
+  norm.forEach((c, i) => editorKeepRanges(c, crops[i]).forEach(([st, en]) => parts.push([c, st, en - st])));
+  const totalH = Math.max(1, parts.reduce((t, p) => t + p[2], 0));
   const out = document.createElement('canvas'); out.width = W; out.height = totalH;
   const ctx = out.getContext('2d'); let y = 0;
-  norm.forEach((c, i) => { const h = Math.max(1, c.height - crops[i].top - crops[i].bottom); ctx.drawImage(c, 0, crops[i].top, W, h, 0, y, W, h); y += h; });
+  parts.forEach(([c, st, h]) => { ctx.drawImage(c, 0, st, W, h, 0, y, W, h); y += h; });
   return out.toDataURL('image/jpeg', 0.95);
 }
 // ⚠ cross-origin XHR에 upload.onprogress 를 달면 CORS preflight 이 생겨 Apps Script 가 거부함 → fetch 사용(진행바는 시간기반 애니메이션)
