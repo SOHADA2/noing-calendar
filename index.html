@@ -2496,6 +2496,11 @@
           <span class="pill" data-pk="status" data-v="published">발행 완료</span>
           <span class="pill" data-pk="status" data-v="all">전체</span>
         </div>
+        <div class="filter-group">
+          <span class="filter-label">정렬</span>
+          <span class="pill active" data-pk="sort" data-v="recent" title="마지막으로 작업한 콘티가 맨 위">최근 작업순</span>
+          <span class="pill" data-pk="sort" data-v="date" title="발행이 가까운 콘티가 맨 위">발행일순</span>
+        </div>
         <button class="btn plans-refresh" onclick="loadPlans(true)" title="새로고침">↻ 새로고침</button>
         <button class="btn btn-primary" onclick="newPlan('reels')">+ 새 릴스 기획</button>
         <button class="btn btn-primary" onclick="newPlan('cardnews')">+ 새 카드뉴스 기획</button>
@@ -3033,7 +3038,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.44.2';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.45.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -3872,10 +3877,14 @@ async function init() {
 // 콘티 화면(conti/reels.html)이 저장할 때 목록용 정보(제목·업체·일정·상태·작은 그림)를 같이 남긴다.
 // 작성 중(draft)은 흐리게. 폴더 = 발행 월별 / 업체별.
 let plans = [], plansLoaded = false;
-const planF = { type: 'all', status: 'active' };
+// 정렬(12.1 사장님: 진행 리스트가 뒤죽박죽 → 최근 작업한 게 위로). 고른 정렬은 이 브라우저에 기억
+let planSortSaved = 'recent'; try { planSortSaved = localStorage.getItem('cc-plan-sort') || 'recent'; } catch (e) {}
+const planF = { type: 'all', status: 'active', sort: planSortSaved === 'date' ? 'date' : 'recent' };
+document.querySelectorAll('#viewPlans .pill[data-pk="sort"]').forEach(x => x.classList.toggle('active', x.dataset.v === planF.sort));
 document.querySelectorAll('#viewPlans .pill[data-pk]').forEach(p => p.addEventListener('click', () => {
   document.querySelectorAll(`#viewPlans .pill[data-pk="${p.dataset.pk}"]`).forEach(x => x.classList.toggle('active', x === p));
   planF[p.dataset.pk] = p.dataset.v;
+  if (p.dataset.pk === 'sort') { try { localStorage.setItem('cc-plan-sort', p.dataset.v); } catch (e) {} }
   renderPlans();
 }));
 // 진행 단계(콘티 편집기 상단 단계 선택과 같음). 예전 콘티는 status(draft/done)로 짐작
@@ -3966,8 +3975,10 @@ function renderPlans(msg) {
     && (planF.status === 'all' || (planF.status === 'published') === (planStage(p) === 'published'))
     && (!q || [p.title, p.company, p.owner, p.next].join(' ').toLowerCase().includes(q)));
   // 진행 중 = 발행 가까운 순(날짜 없는 건 뒤로) · 발행 완료 = 최근 순
+  // 최근 작업순 = 마지막 저장이 최근인 것부터 · 발행일순 = 진행 중은 발행 가까운 순(날짜 없는 건 뒤로), 발행 완료는 최근 발행부터
   const key = p => p.date || '9999';
-  list.sort((a, b) => planF.status === 'published' ? (b.date || '').localeCompare(a.date || '') : key(a).localeCompare(key(b)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  list.sort((a, b) => planF.sort === 'recent' ? (b.updatedAt || 0) - (a.updatedAt || 0)
+    : planF.status === 'published' ? (b.date || '').localeCompare(a.date || '') : key(a).localeCompare(key(b)) || (b.updatedAt || 0) - (a.updatedAt || 0));
   document.getElementById('plansCount').textContent = `${list.length}건`;
   if (!list.length) {
     const e = planEl('div', 'plans-empty', plans.length ? '조건에 맞는 콘티가 없습니다'
