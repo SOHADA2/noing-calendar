@@ -1073,7 +1073,14 @@ function normalize(d) {
   return s;
 }
 let S = blank(), SEL = 'cover';
-const cardName = (c, i = S.cards.indexOf(c)) => c.cover ? '표지' : `속지 (${i + 1})`;
+// 여러 채널 발행(11.30 올영 어워즈): 채널마다 표지만 다르고 속지는 같을 때, 다른 채널 표지 장에 c.ch = 'one_home_guide' 처럼 계정을 적는다
+//   → 그 장은 '표지 (guide)' 로 부르고 속지 번호에서 빠진다. PPT 는 채널 표지를 한 장에 나란히, 멘션은 [one_home_…] 머리줄로 나눠 다음 장에
+const chShort = ch => String(ch || '').replace(/^one_home[._]/, '');
+const chCovers = () => S.cards.filter((c, i) => i > 0 && c.ch);
+const cardName = (c, i = S.cards.indexOf(c)) => c.cover ? (chCovers().length ? `표지 (${chShort(coverAccount())})` : '표지')
+  : c.ch ? `표지 (${chShort(c.ch)})` : `속지 (${S.cards.slice(0, i).filter(x => !x.ch).length + 1})`;
+const coverAccount = () => (/one_home[._]\w+/.exec(S.info.channel || '') || ['one_home_life'])[0];
+const cardCountText = () => { const k = chCovers().length, n = S.cards.length - 1 - k; return k ? `채널별 표지 ${k + 1} + 속지 ${n}` : `표지 1 + 속지 ${n}`; };
 const isRef = c => !c.cover && c.kind === 'ref';
 const FIELD_LABEL = { sub: '제목', detail: '내용', desc: '이미지 내용' };
 const FIELD_HINT = { sub: '이 장에 들어갈 제목', detail: '이 장에 들어갈 글', desc: '어떤 사진·장면이 들어갈지' };
@@ -1363,7 +1370,7 @@ function renderHead() {
   const ss = $('#statusSel'); ss.value = stageOf(); ss.className = 'status-sel ed-only ' + ss.value;
   const ni = $('#nextIn'); if (ni && document.activeElement !== ni) ni.value = S.next || '';
   const tl = $('#tally'); tl.textContent = '';
-  const a = el('span', null, '카드 '); a.append(el('b', null, S.cards.length), `장 (표지 1 + 속지 ${S.cards.length - 1})`); tl.append(a);
+  const a = el('span', null, '카드 '); a.append(el('b', null, S.cards.length), `장 (${cardCountText()})`); tl.append(a);
   const no = S.cards.filter(c => !c.img).length;
   if (no) { const b = el('span', 'est bad', '그림 없는 장 '); b.append(el('b', null, no)); tl.append(b); }
 }
@@ -1541,13 +1548,29 @@ function renderEditor() {
   // 오른쪽: 글
   const right = el('div', 'ed-body');
   const head = el('div', 'ed-head');
-  head.append(el('span', 'num', c.cover ? '표지' : `속지 (${idx + 1})`));
+  head.append(el('span', 'num', cardName(c, idx)));
   if (c.cover) head.append(el('span', 'badge fixed', '맨 앞 고정'));
   const nav = el('span', 'nav');
   const pv = el('button', 'btn', '‹ 이전 장'); pv.disabled = idx === 0; pv.onclick = () => selectCard(S.cards[idx - 1].id);
   const nx = el('button', 'btn', '다음 장 ›'); nx.disabled = idx === S.cards.length - 1; nx.onclick = () => selectCard(S.cards[idx + 1].id);
   nav.append(pv, nx); head.append(nav);
   right.append(head);
+  // 프로모션 미러링(채널마다 표지만 다르고 속지는 같음): 이 장을 다른 채널의 표지로 지정 → PPT 에 채널별 표지·멘션 장
+  if (!c.cover) {
+    const fd = el('div', 'field');
+    const lb = el('label'); lb.append(el('b', null, '채널 표지'), ' — 같은 속지로 여러 채널에 올리는 프로모션일 때만'); fd.append(lb);
+    const sel = el('select'); sel.style.cssText = 'padding:7px 10px;border:1px solid #ddd;border-radius:8px;font:inherit;background:#fff';
+    [['', '아님 (속지)'], ...['one_home_life', 'one_home_guide', 'one_home.mag'].filter(a => a !== coverAccount()).map(a => [a, a + ' 표지'])]
+      .forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if ((c.ch || '') === v) o.selected = true; sel.append(o); });
+    sel.onchange = () => {
+      if (sel.value) { c.ch = sel.value; c.kind = 'design'; } else delete c.ch;
+      renderCards(); save();
+      toast(sel.value ? `${chShort(sel.value)} 채널 표지로 정했습니다 · 멘션은 [${sel.value}] 머리줄로 나눠 적어 주세요` : '속지로 되돌렸습니다');
+    };
+    const hint = el('div', null, c.ch ? `PPT 에서 맨 앞 표지(${chShort(coverAccount())})와 나란히 한 장에 나오고, 멘션은 [${c.ch}] 머리줄 아래 글이 이 채널 칸으로 갑니다.` : '');
+    hint.style.cssText = 'font-size:12px;color:#8a8170;margin-top:6px';
+    fd.append(sel, hint); right.append(fd);
+  }
   TXT.forEach(f => {
     const fd = el('div', 'field');
     const lb = el('label'); lb.append(el('b', null, L[f]), c.cover ? '' : ` — ${FIELD_HINT[f]}`); fd.append(lb);
@@ -1858,6 +1881,19 @@ function estLines(text, w, fs) {
   const cap = Math.max(1, Math.floor(w * 72 / (fs * 0.86)));
   return text.split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / cap)), 0);
 }
+// 여러 채널 멘션: '[one_home_guide]' 같은 머리줄로 채널 칸을 나눈다. '[각주 · …]' 처럼 계정이 아닌 머리줄 아래·맨 앞 글은 공통 칸
+function splitMention(m) {
+  const chs = [], common = []; let cur = null;
+  String(m || '').split('\n').forEach(l => {
+    const h = /^\s*\[(one_home[._]\w+)\]\s*$/.exec(l);
+    if (h) { cur = { acc: h[1], lines: [] }; chs.push(cur); return; }
+    const t = /^\s*\[([^\]]+)\]\s*$/.exec(l);
+    if (t) { cur = { title: t[1].trim(), lines: [] }; common.push(cur); return; }
+    if (!cur) { cur = { title: '', lines: [] }; common.push(cur); }
+    cur.lines.push(l);
+  });
+  return { chs: chs.map(b => ({ acc: b.acc, text: b.lines.join('\n').trim() })), common: common.map(b => ({ title: b.title, text: b.lines.join('\n').trim() })).filter(b => b.text) };
+}
 // 멘션: #태그·@계정은 기존 콘티처럼 하늘색
 function mentionRuns(text, size) {
   const runs = [];
@@ -1877,7 +1913,7 @@ async function buildPptx(ig) {
   if (!window.PptxGenJS) await loadScript(PPTX_SRC);
   const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
   pptx.theme = { headFontFace: PPT.head, bodyFontFace: PPT.body };
-  const NAME = S.info.title || '(서비스명)', cover = S.cards[0], inner = S.cards.slice(1);
+  const NAME = S.info.title || '(서비스명)', cover = S.cards[0], inner = S.cards.slice(1).filter(c => !c.ch), multi = chCovers();
   pptx.title = `[콘티] ${NAME} (카드뉴스)`; pptx.company = '노잉커뮤니케이션즈';
   const pics = {};   // 카드 그림은 한 번만 그린다
   for (const c of S.cards) pics[c.id] = raw(await renderCardImage(c, 900));
@@ -1899,7 +1935,7 @@ async function buildPptx(ig) {
   s.addText('콘텐츠 구성 (영상 / 사진)', { ...HEAD, x: 0.62, y: 2.71, w: 11.9, h: 0.4, fontSize: 18, color: PPT.ink, margin: 0, valign: 'middle' });
   s.addText([
     { text: '콘텐츠 방식 : ', options: { ...HEAD, fontSize: 16 } },
-    { text: `바이럴 콘텐츠 제작 방식으로, ‘자취생으로 살아남기’ 톤앤매너에 맞춘 형태의 콘텐츠를 제작합니다. 카드뉴스(사진) 콘텐츠의 경우 표지 1장과 속지 ${inner.length}장을 기존 ‘자취생으로 살아남기’가 만들어왔던 콘텐츠 레퍼런스를 참고로 제작하게 됩니다.`, options: { fontSize: 14 } },
+    { text: `바이럴 콘텐츠 제작 방식으로, ‘자취생으로 살아남기’ 톤앤매너에 맞춘 형태의 콘텐츠를 제작합니다. 카드뉴스(사진) 콘텐츠의 경우 ${multi.length ? `채널별 표지 ${multi.length + 1}장(채널마다 1장)과 공통 속지 ${inner.length}장` : `표지 1장과 속지 ${inner.length}장`}을 기존 ‘자취생으로 살아남기’가 만들어왔던 콘텐츠 레퍼런스를 참고로 제작하게 됩니다.`, options: { fontSize: 14 } },
   ], { ...BODY, x: 1.18, y: 3.18, w: 10.89, h: 1.2, color: PPT.ink, margin: 0, valign: 'top', lineSpacingMultiple: 1.3 });
   s.addText('콘텐츠 소구포인트 :', { ...HEAD, x: 1.18, y: 4.45, w: 2.3, h: 0.4, fontSize: 16, color: PPT.ink, margin: 0 });
   {
@@ -1915,6 +1951,55 @@ async function buildPptx(ig) {
     if (others.length) s.addText('첨부 원본: ' + others.map(f => f.name).join(', '), { ...BODY, x: ax, y: 6.8, w: aw, h: 0.28, fontSize: 10, color: PPT.muted, margin: 0 });
   }
 
+  // 장마다 그 장부터 여는 웹 미리보기 링크 (PPT 를 받을 때 지금 내용으로 맞춰 둔다)
+  const igAt = n => ig ? (n > 1 ? `${ig}.${n}` : ig) : null;
+  const igLinkOpt = n => ig ? { hyperlink: { url: igAt(n), tooltip: '누르면 인스타그램 화면으로 이 장부터 볼 수 있습니다' } } : {};
+  let pageNo = 1;
+  const LH12 = f => f * 1.25 * 1.17 / 72;   // 멘션 글 한 줄 높이(인치)
+  if (multi.length) {
+    // 3. 채널별 표지를 한 장에 나란히 (콘티(1)) — 인스타 게시물 모양 + 아래 표지 문구
+    s = reelsFrame(pptx, '카드뉴스 광고 콘텐츠 콘티(1)', { bandNote: '채널별 표지 디자인입니다. 속지는 모든 채널 공통입니다. (디자인 확인)' });
+    const covs = [{ c: cover, acc: coverAccount() }, ...multi.map(c => ({ c, acc: c.ch }))];
+    const NAMEK = { life: '라이프', guide: '가이드', mag: '매거진' };
+    const n = covs.length, GX = 0.45, W = Math.min(3.4, (12.13 - GX * (n - 1)) / n), x0 = (13.333 - (n * W + GX * (n - 1))) / 2, ih = W * 1.25;
+    covs.forEach(({ c, acc }, j) => {
+      const x = x0 + j * (W + GX), k = chShort(acc);
+      s.addText(`<${NAMEK[k] || k} 표지>`, { ...HEAD, x, y: 1.08, w: W, h: 0.4, align: 'center', fontSize: 14, color: RC.red, margin: 0, valign: 'middle' });
+      s.addShape(pptx.ShapeType.rect, { x, y: 1.52, w: W, h: 0.44 + ih, fill: { color: 'FFFFFF' }, line: { color: 'DBDBDB', width: 0.75 } });
+      s.addImage({ data: raw(IMG.logo), x: x + 0.1, y: 1.59, w: 0.3, h: 0.3 });
+      s.addText(acc, { ...BODY, x: x + 0.48, y: 1.55, w: W - 0.9, h: 0.38, fontSize: 11, color: '262626', margin: 0, valign: 'middle' });
+      s.addText('⋮', { ...BODY, x: x + W - 0.38, y: 1.55, w: 0.3, h: 0.38, fontSize: 14, color: '262626', margin: 0, align: 'center', valign: 'middle' });
+      s.addImage({ data: pics[c.id], x, y: 1.96, w: W, h: ih, ...igLinkOpt(S.cards.indexOf(c) + 1) });
+      const copy = c.detail.trim().replace(/\n/g, ' / ');
+      if (copy) s.addText([{ text: '표지 문구  ', options: { ...HEAD, color: 'B07800' } }, { text: copy }],
+        { ...BODY, x, y: 1.96 + ih + 0.1, w: W, h: 0.55, fontSize: 10.5, color: PPT.ink, margin: 0, valign: 'top', align: 'center', lineSpacingMultiple: 1.15 });
+    });
+    // 4. 멘션 — [one_home_…] 머리줄로 나눠 채널마다 한 칸, 그 밖의 글(공통 각주 등)·계정 태그·해시태그는 아래 한 줄로 길게
+    pageNo++;
+    s = reelsFrame(pptx, `카드뉴스 광고 콘텐츠 콘티(${pageNo})`, { bandNote: '채널별 멘션 텍스트입니다. 계정 태그·해시태그는 모든 채널 같음' });
+    const sp = splitMention(S.caption.mention);
+    const cols = sp.chs.length ? sp.chs : [{ acc: coverAccount(), text: S.caption.mention.trim() || '(멘션 텍스트)' }];
+    const comText = [...sp.common.map(b => (b.title ? `[${b.title}]\n` : '') + b.text), [S.caption.account.trim(), S.caption.tags.trim()].filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
+    const m = cols.length, CG = 0.35, CW = (12.13 - CG * (m - 1)) / m, AX = 0.6, TOP = 1.55, ROOM = 6.95 - TOP - 0.2 - 0.42;
+    let fs = 11.5, colH, comH;
+    for (; fs > 8; fs -= 0.5) {
+      colH = Math.max(...cols.map(b => estLines(b.text, CW, fs))) * LH12(fs);
+      comH = comText ? estLines(comText, 12.13, fs) * LH12(fs) : 0;
+      if (colH + 0.25 + comH <= ROOM) break;
+    }
+    cols.forEach((b, j) => {
+      const x = AX + j * (CW + CG), k = chShort(b.acc);
+      s.addText(`<${NAMEK[k] || k} 멘션>`, { ...HEAD, x, y: 1.1, w: CW, h: 0.38, fontSize: 13, color: RC.red, margin: 0, valign: 'middle' });
+      s.addText(mentionRuns(b.text, fs), { ...BODY, x, y: TOP, w: CW, h: colH + 0.05, valign: 'top', margin: 0, lineSpacingMultiple: 1.25 });
+    });
+    let my = TOP + colH + 0.15;
+    if (comText) {
+      s.addShape(pptx.ShapeType.line, { x: AX, y: my, w: 12.13, h: 0, line: { color: 'E0DCD2', width: 0.75 } });
+      s.addText(mentionRuns(comText, fs), { ...BODY, x: AX, y: my + 0.1, w: 12.13, h: comH + 0.05, valign: 'top', margin: 0, lineSpacingMultiple: 1.25 });
+      my += 0.1 + comH;
+    }
+    s.addText('⭐ #광고 포함 태그 최대 5개 검토 / 계정 태그 여부', { ...BODY, x: AX, y: my + 0.1, w: 12.13, h: 0.3, fontSize: fs, color: RC.red, margin: 0, valign: 'middle' });
+  } else {
   // 3. 표지 디자인 + 멘션 (카드뉴스 광고 콘텐츠 콘티(1))
   s = reelsFrame(pptx, '카드뉴스 광고 콘텐츠 콘티(1)', { bandNote: '표지와 속지 디자인의 레퍼런스 입니다. (디자인 확인)' });
   const account = (/one_home_\w+/.exec(S.info.channel || '') || ['one_home_life'])[0];
@@ -1924,9 +2009,6 @@ async function buildPptx(ig) {
   s.addImage({ data: raw(IMG.logo), x: 1.0, y: 1.66, w: 0.3, h: 0.3 });
   s.addText(account, { ...BODY, x: 1.38, y: 1.62, w: 2.6, h: 0.38, fontSize: 11, color: '262626', margin: 0, valign: 'middle' });
   s.addText('⋮', { ...BODY, x: 4.3, y: 1.62, w: 0.3, h: 0.38, fontSize: 14, color: '262626', margin: 0, align: 'center', valign: 'middle' });
-  // 장마다 그 장부터 여는 웹 미리보기 링크 (PPT 를 받을 때 지금 내용으로 맞춰 둔다)
-  const igAt = n => ig ? (n > 1 ? `${ig}.${n}` : ig) : null;
-  const igLinkOpt = n => ig ? { hyperlink: { url: igAt(n), tooltip: '누르면 인스타그램 화면으로 이 장부터 볼 수 있습니다' } } : {};
   s.addImage({ data: pics[cover.id], x: 0.89, y: 2.04, w: 3.78, h: 4.725, ...igLinkOpt(1) });
   if (ig) s.addText([{ text: '▶ 인스타그램 화면으로 미리보기', options: { hyperlink: { url: ig, tooltip: '누르면 인스타그램처럼 넘겨 볼 수 있는 화면이 열립니다' } } }],
     { ...HEAD, x: 0.89, y: 6.92, w: 3.78, h: 0.34, align: 'center', fontSize: 12, margin: 0, valign: 'middle' });
@@ -1952,6 +2034,7 @@ async function buildPptx(ig) {
     s.addText(coverTx.flatMap((k, i, a) => [{ text: COVER_LABEL[k] + '  ', options: { ...HEAD } }, { text: cover[k].replace(/\n/g, ' / '), options: { breakLine: i < a.length - 1 } }]),
       { ...BODY, x: 6.08, y: my + 0.45, w: MW, h: cl + 0.05, fontSize: mfs, color: PPT.ink, valign: 'top', margin: 0, lineSpacingMultiple: 1.25 });
   }
+  }
 
   // 4~. 속지 2장씩 (카드뉴스 광고 콘텐츠 콘티(2)~) — 칸마다 왼쪽 그림, 오른쪽 콘텐츠 내용·이미지 내용
   //   (예전엔 3장씩 그림 아래에 글을 둬서 글 자리가 2인치도 안 돼 글자가 8pt 까지 줄거나 바닥 글귀와 겹쳤다)
@@ -1965,14 +2048,15 @@ async function buildPptx(ig) {
     const x0 = AX + (AW - cols * iw - GX * (cols - 1)) / 2, y0 = AY + (AH - rows * (ih + LH) - GY * (rows - 1)) / 2;
     S.cards.forEach((c, i) => {
       const r = Math.floor(i / cols), x = x0 + (i % cols) * (iw + GX), y = y0 + r * (ih + LH + GY);
-      s.addText(i ? `속지(${i + 1})` : '표지', { ...HEAD, x, y, w: iw, h: LH - 0.04, fontSize: 12, color: i ? PPT.ink : RC.red, margin: 0, valign: 'middle' });
+      const isCov = !i || c.ch;
+      s.addText(cardName(c, i).replace(' (', '('), { ...HEAD, x, y, w: iw, h: LH - 0.04, fontSize: 12, color: isCov ? RC.red : PPT.ink, margin: 0, valign: 'middle' });
       s.addImage({ data: pics[c.id], x, y: y + LH, w: iw, h: ih, ...igLinkOpt(i + 1) });
     });
   }
 
   const XS = [0.47, 6.79], CW = 6.07, IW = 3.0, IH = 3.75, TW = 2.3, TOP = 1.78, BOT = 6.88;
   const LAB = 0.38, GAP = 0.2;
-  for (let p = 0, page = 2; p < inner.length; p += 2, page++) {
+  for (let p = 0, page = pageNo + 1; p < inner.length; p += 2, page++) {
     s = reelsFrame(pptx, `카드뉴스 광고 콘텐츠 콘티(${page})`);
     const two = inner.slice(p, p + 2).map(c => ({ c, body: [c.sub.trim(), c.detail.trim()].filter(Boolean).join('\n') || '(작성 전)', desc: c.desc.trim() || '(작성 전)' }));
     // 글이 짧으면 글자를 키워 칸을 채우고(빈 공간 줄이기), 길면 줄인다 — 한 장 두 칸은 같은 크기
@@ -1982,7 +2066,7 @@ async function buildPptx(ig) {
     two.forEach(({ c, body, desc }, j) => {
       const n = S.cards.indexOf(c) + 1, X = XS[j], tx = X + 0.25 + IW + 0.3;
       s.addShape(pptx.ShapeType.rect, { x: X, y: 1.18, w: CW, h: 5.85, fill: { color: 'F6F4EF' }, line: { color: 'F6F4EF' } });
-      s.addText(`속지(${n})`, { ...HEAD, x: X + 0.25, y: 1.3, w: 2.0, h: 0.4, fontSize: 14, color: PPT.ink, margin: 0, valign: 'middle' });
+      s.addText(cardName(c, n - 1).replace(' (', '('), { ...HEAD, x: X + 0.25, y: 1.3, w: 2.0, h: 0.4, fontSize: 14, color: PPT.ink, margin: 0, valign: 'middle' });
       // 그림+링크 묶음과 글은 칸 안에서 위아래 가운데로 (글이 짧은 장에 아래만 비지 않게)
       const iy = TOP + (BOT - TOP - (IH + (ig ? 0.44 : 0))) / 2;
       s.addImage({ data: pics[c.id], x: X + 0.25, y: iy, w: IW, h: IH, ...igLinkOpt(n) });
@@ -2148,7 +2232,7 @@ function renderViewer() {
   hero.append(el('div', 'vw-kicker', [S.cal?.company, '카드뉴스 콘티', S.info.version || 'v1'].filter(Boolean).join(' · ')));
   hero.append(el('h1', null, S.info.title || '(서비스명)'));
   const meta = el('div', 'info-grid vw-meta');
-  [['발행 채널', S.info.channel], ['발행 일시', dateKo(true)], ['구성', `카드뉴스 ${S.cards.length}장 (표지 1 + 속지 ${S.cards.length - 1})`]]
+  [['발행 채널', S.info.channel], ['발행 일시', dateKo(true)], ['구성', `카드뉴스 ${S.cards.length}장 (${cardCountText()})`]]
     .forEach(([k, x]) => { const d = el('div'); d.append(el('div', 'k', k), el('div', 'v', x || '-')); meta.append(d); });
   hero.append(meta);
   const acts = el('div', 'vw-acts');
