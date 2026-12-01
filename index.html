@@ -2633,9 +2633,10 @@
     <div class="form-group"><label>비고 (선택)</label><textarea id="oNotes" placeholder="기타 메모"></textarea></div>
 
     <div class="form-group" id="oContentScheduleSection">
-      <label>📅 콘텐츠 일정 <span style="color:var(--text-4);font-weight:400;text-transform:none;letter-spacing:0">(선택 - 발행일 입력 시 콘텐츠 달력에 자동 등록)</span></label>
+      <label id="oContentScheduleLabel">📅 콘텐츠 일정 <span style="color:var(--text-4);font-weight:400;text-transform:none;letter-spacing:0">(선택 - 발행일 입력 시 콘텐츠 달력에 자동 등록)</span></label>
       <div id="oContentScheduleRows" style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="oContentScheduleEmpty" style="color:var(--muted);font-size:12px;padding:6px 0">위에서 채널을 입력하면 자동으로 채널별 일정 행이 생깁니다.</div>
+      <button type="button" class="btn" id="oScheduleAddBtn" onclick="addScheduleExtraRow()" style="margin-top:6px;font-size:12px;padding:5px 10px">+ 일정 추가 <span style="color:var(--text-4)">(같은 채널에 콘텐츠를 하나 더)</span></button>
     </div>
 
     <div class="form-group" id="oLinkedSection" style="display:none">
@@ -3040,7 +3041,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.46.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.47.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -5265,50 +5266,84 @@ function openOrderModal(id) {
     document.getElementById('oLinkedSection').style.display = 'none';
     document.getElementById('oQuoteHistorySection').style.display = 'none';
   }
-  // 콘텐츠 일정 섹션: 수정 모드에선 숨김(이미 oLinkedSection이 있음), 신규에서만 표시
+  // 콘텐츠 일정 섹션: 신규든 수정이든 표시. 수정 모드에선 아직 달력에 없는 채널만 행으로 나온다
   const csec = document.getElementById('oContentScheduleSection');
-  if (csec) csec.style.display = id ? 'none' : '';
-  if (!id) renderContentScheduleRows();
+  if (csec) csec.style.display = '';
+  const clab = document.getElementById('oContentScheduleLabel');
+  if (clab) clab.innerHTML = id
+    ? '📅 추가할 콘텐츠 일정 <span style="color:var(--text-4);font-weight:400;text-transform:none;letter-spacing:0">(달력에 아직 없는 채널만 · 발행일을 넣으면 저장할 때 달력에 등록)</span>'
+    : '📅 콘텐츠 일정 <span style="color:var(--text-4);font-weight:400;text-transform:none;letter-spacing:0">(선택 - 발행일 입력 시 콘텐츠 달력에 자동 등록)</span>';
+  const crows = document.getElementById('oContentScheduleRows');
+  if (crows) crows.innerHTML = '';   // 다른 수주에서 입력하던 값이 넘어오지 않게
+  renderContentScheduleRows();
   document.getElementById('orderModalOverlay').classList.add('open');
   setTimeout(() => document.getElementById('oCompany').focus(), 50);
 }
 
 // 채널 입력 → 채널별 콘텐츠 일정 행 자동 생성
-function renderContentScheduleRows() {
-  const channels = getSegValues('oChannelSeg');
-  const rows = document.getElementById('oContentScheduleRows');
-  const empty = document.getElementById('oContentScheduleEmpty');
-  if (!rows) return;
-  // 기존 입력값 보존(채널명 기준)
-  const prev = {};
-  rows.querySelectorAll('[data-channel]').forEach(r => {
-    prev[r.dataset.channel] = {
-      date: r.querySelector('.csr-date').value,
-      time: r.querySelector('.csr-time').value,
-      type: r.querySelector('.csr-type').value
-    };
-  });
-  if (channels.length === 0) {
-    rows.innerHTML = '';
-    if (empty) empty.style.display = '';
-    return;
-  }
-  if (empty) empty.style.display = 'none';
-  rows.innerHTML = channels.map(ch => {
-    const p = prev[ch] || {};
-    return `
-      <div data-channel="${escapeHtml(ch)}" style="display:flex;gap:6px;align-items:center">
-        <span style="min-width:60px;font-size:12px;color:var(--muted);padding:6px 8px;background:var(--bg-3);border-radius:6px;text-align:center">${escapeHtml(ch)}</span>
+// 수정 모드: 이 수주에 이미 연결된 콘텐츠가 있는 채널은 빼고, 새로 고른 채널만 행으로
+function scheduleLinkedChannels() {
+  if (!editingOrderId) return new Set();
+  return new Set(contents
+    .filter(c => String(c.order_id) === String(editingOrderId) && c.status !== '취소')
+    .map(c => c.channel));
+}
+function scheduleDefaultType() {
+  if (!editingOrderId) return '단순발행';
+  const linked = contents.find(c => String(c.order_id) === String(editingOrderId) && c.status !== '취소');
+  return (linked && linked.type) || '단순발행';
+}
+function scheduleRowHtml(ch, p, extra, channels) {
+  const type = p.type || scheduleDefaultType();
+  const chCell = extra
+    ? `<select class="csr-ch" style="min-width:60px;flex:0 0 76px;font-size:12px">${channels.map(c => `<option value="${escapeHtml(c)}" ${c === ch ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>`
+    : `<span style="min-width:60px;font-size:12px;color:var(--muted);padding:6px 8px;background:var(--bg-3);border-radius:6px;text-align:center">${escapeHtml(ch)}</span>`;
+  return `
+      <div ${extra ? 'data-extra="1"' : `data-channel="${escapeHtml(ch)}"`} data-sched="1" style="display:flex;gap:6px;align-items:center">
+        ${chCell}
         <input type="date" class="csr-date" value="${p.date || ''}" style="flex:1" />
         <input type="hidden" class="csr-time" value="${p.time || ''}" />
         <button type="button" class="time-btn csr-time-btn" data-placeholder="시간 (선택)" style="flex:0 0 112px;font-size:12px;padding:7px 9px;color:${p.time ? 'var(--text)' : 'var(--text-4)'}" onclick="openClockPickerEl(this.previousElementSibling, this)">${p.time ? fmtTimeKo(p.time) : '시간 (선택)'}</button>
         <select class="csr-type" style="flex:0 0 110px">
-          <option value="릴스" ${p.type === '릴스' ? 'selected' : ''}>릴스</option>
-          <option value="카드뉴스" ${p.type === '카드뉴스' ? 'selected' : ''}>카드뉴스</option>
-          <option value="단순발행" ${!p.type || p.type === '단순발행' ? 'selected' : ''}>단순발행</option>
+          <option value="릴스" ${type === '릴스' ? 'selected' : ''}>릴스</option>
+          <option value="카드뉴스" ${type === '카드뉴스' ? 'selected' : ''}>카드뉴스</option>
+          <option value="단순발행" ${type === '단순발행' ? 'selected' : ''}>단순발행</option>
         </select>
+        ${extra ? `<button type="button" class="settle-del" onclick="this.closest('[data-sched]').remove(); syncScheduleEmpty();" title="이 일정 빼기">✕</button>` : ''}
       </div>`;
-  }).join('');
+}
+function renderContentScheduleRows() {
+  const channels = getSegValues('oChannelSeg');
+  const rows = document.getElementById('oContentScheduleRows');
+  if (!rows) return;
+  const readRow = r => ({ date: r.querySelector('.csr-date').value, time: r.querySelector('.csr-time').value, type: r.querySelector('.csr-type').value });
+  // 기존 입력값 보존(채널 행은 채널명 기준, 추가 행은 순서대로)
+  const prev = {};
+  rows.querySelectorAll('[data-channel]').forEach(r => { prev[r.dataset.channel] = readRow(r); });
+  const extras = [...rows.querySelectorAll('[data-extra]')].map(r => ({ ...readRow(r), ch: r.querySelector('.csr-ch').value }));
+  const linked = scheduleLinkedChannels();
+  const autoCh = channels.filter(ch => !linked.has(ch));
+  rows.innerHTML =
+    autoCh.map(ch => scheduleRowHtml(ch, prev[ch] || {}, false, channels)).join('') +
+    extras.filter(e => channels.includes(e.ch)).map(e => scheduleRowHtml(e.ch, e, true, channels)).join('');
+  syncScheduleEmpty();
+}
+function addScheduleExtraRow() {
+  const channels = getSegValues('oChannelSeg');
+  if (!channels.length) { alert('먼저 위에서 채널을 골라 주세요.'); return; }
+  const rows = document.getElementById('oContentScheduleRows');
+  rows.insertAdjacentHTML('beforeend', scheduleRowHtml(channels[0], {}, true, channels));
+  syncScheduleEmpty();
+}
+function syncScheduleEmpty() {
+  const rows = document.getElementById('oContentScheduleRows');
+  const empty = document.getElementById('oContentScheduleEmpty');
+  if (!rows || !empty) return;
+  const has = !!rows.querySelector('[data-sched]');
+  empty.style.display = has ? 'none' : '';
+  empty.textContent = editingOrderId
+    ? '고른 채널은 모두 달력에 있어요. 채널을 새로 고르거나, 같은 채널에 하나 더 넣으려면 아래 + 일정 추가를 누르세요.'
+    : '위에서 채널을 입력하면 자동으로 채널별 일정 행이 생깁니다.';
 }
 
 function closeOrderModal() {
@@ -5366,14 +5401,14 @@ async function _saveOrder() {
   }
   saveOrdersLocal();
 
-  // 콘텐츠 일정 섹션에서 발행일 입력된 행 → 콘텐츠 자동 생성 + 자동 연결 (신규 수주에서만)
+  // 콘텐츠 일정 칸에서 발행일 입력된 행 → 콘텐츠 자동 생성 + 자동 연결 (신규·수정 모두)
   const createdContents = [];
-  if (!isEditing) {
-    const rows = document.querySelectorAll('#oContentScheduleRows [data-channel]');
+  {
+    const rows = document.querySelectorAll('#oContentScheduleRows [data-sched]');
     rows.forEach((r, i) => {
       const d = r.querySelector('.csr-date').value;
       if (!d) return;
-      const ch = r.dataset.channel;
+      const ch = r.dataset.channel || (r.querySelector('.csr-ch') || {}).value || '';
       const tm = r.querySelector('.csr-time').value || '';
       const t  = r.querySelector('.csr-type').value || '단순발행';
       const c = {
@@ -5407,7 +5442,7 @@ async function _saveOrder() {
     if (r && !r.ok) notifySyncFailure(`연결 콘텐츠: ${c.title || ''}`, r.reason);
   }
   if (createdContents.length) {
-    showToast(`✅ 수주 추가 + 콘텐츠 ${createdContents.length}건 자동 등록`);
+    showToast(`✅ 수주 ${isEditing ? '수정' : '추가'} + 콘텐츠 ${createdContents.length}건 달력에 등록`);
     if (typeof render === 'function') render();
   }
 }
