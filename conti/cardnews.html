@@ -2024,7 +2024,7 @@ async function buildPptx(ig) {
   } else {
   // 3. 표지 디자인 + 멘션 (카드뉴스 광고 콘텐츠 콘티(1))
   s = reelsFrame(pptx, '카드뉴스 광고 콘텐츠 콘티(1)', { bandNote: '표지와 속지 디자인의 레퍼런스 입니다. (디자인 확인)' });
-  const account = (/one_home_\w+/.exec(S.info.channel || '') || ['one_home_life'])[0];
+  const account = coverAccount();   // one_home.mag 처럼 점 들어간 계정도(12.3 타이레놀 mag 에서 '라이프 표지'로 찍혔음)
   s.addText(account === 'one_home_life' ? '<라이프 표지 디자인>' : '<표지 디자인>', { ...HEAD, x: 1.27, y: 1.12, w: 2.8, h: 0.43, align: 'center', fontSize: 14, color: RC.red, margin: 0 });
   // 인스타그램 게시물 모양: 머리(프로필·계정) + 표지 4:5
   s.addShape(pptx.ShapeType.rect, { x: 0.89, y: 1.58, w: 3.78, h: 5.26, fill: { color: 'FFFFFF' }, line: { color: 'DBDBDB', width: 0.75 } });
