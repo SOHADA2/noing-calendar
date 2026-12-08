@@ -2029,7 +2029,8 @@ async function buildPptx(ig) {
   // 인스타그램 게시물 모양: 머리(프로필·계정) + 표지 4:5
   s.addShape(pptx.ShapeType.rect, { x: 0.89, y: 1.58, w: 3.78, h: 5.26, fill: { color: 'FFFFFF' }, line: { color: 'DBDBDB', width: 0.75 } });
   s.addImage({ data: raw(IMG.logo), x: 1.0, y: 1.66, w: 0.3, h: 0.3 });
-  s.addText(account, { ...BODY, x: 1.38, y: 1.62, w: 2.6, h: 0.38, fontSize: 11, color: '262626', margin: 0, valign: 'middle' });
+  // 계정 글자: 달력 표기 one_home_mag → 실제 계정 one_home.mag(12.3)
+  s.addText(account.replace('one_home_mag', 'one_home.mag'), { ...BODY, x: 1.38, y: 1.62, w: 2.6, h: 0.38, fontSize: 11, color: '262626', margin: 0, valign: 'middle' });
   s.addText('⋮', { ...BODY, x: 4.3, y: 1.62, w: 0.3, h: 0.38, fontSize: 14, color: '262626', margin: 0, align: 'center', valign: 'middle' });
   s.addImage({ data: pics[cover.id], x: 0.89, y: 2.04, w: 3.78, h: 4.725, ...igLinkOpt(1) });
   if (ig) s.addText([{ text: '▶ 인스타그램 화면으로 미리보기', options: { hyperlink: { url: ig, tooltip: '누르면 인스타그램처럼 넘겨 볼 수 있는 화면이 열립니다' } } }],

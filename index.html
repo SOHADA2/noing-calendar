@@ -2377,6 +2377,7 @@
           <div class="orders-title">광고 수주 관리</div>
           <span class="orders-count" id="ordersCount"></span>
           <button class="btn" onclick="openDocs()" style="margin-left:10px;font-size:11.5px;padding:5px 10px;white-space:nowrap">📄 발행 문서</button>
+          <button class="btn" onclick="openTrash()" style="font-size:11.5px;padding:5px 10px;white-space:nowrap">🗑 휴지통<span id="trashCount" style="margin-left:4px;color:var(--text-3)"></span></button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <div class="orders-search">
@@ -3022,6 +3023,14 @@
     </div>
 
     <div class="form-group">
+      <label>휴지통</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn" onclick="closeSettings(); openTrash()" style="white-space:nowrap">🗑 휴지통 열기</button>
+        <span style="font-size:11px;color:var(--text-3)">지운 수주·콘텐츠를 사유와 함께 보관합니다. 언제든 되살릴 수 있어요.</span>
+      </div>
+    </div>
+
+    <div class="form-group">
       <label>데이터 점검 (날짜 · 금액)</label>
       <div style="display:flex;gap:8px;align-items:center">
         <button class="btn" onclick="runDataAudit()" style="white-space:nowrap">🔍 전수 점검</button>
@@ -3048,7 +3057,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.48.1';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.49.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -3227,13 +3236,17 @@ async function startFirestoreSync() {
   };
   setStatus('불러오는 중...', 'busy');
   FB.onSnapshot(FB.collection(FB.db, 'contents'), snap => {
-    contents = snap.docs.map(d => d.data());
-    restoreInsightUrls(); restoreResvUrls(); saveLocal(); render(); mark('contents');
+    const allC = snap.docs.map(d => d.data());
+    contents = allC.filter(c => !c.deleted);
+    trashedContents = allC.filter(c => c.deleted);
+    restoreInsightUrls(); restoreResvUrls(); saveLocal(); render(); mark('contents'); updateTrashCount();
     if (currentView === 'plans' && plansLoaded) renderPlans();   // 콘텐츠 기획 현황판도 달력 상태·일정으로 다시
   }, err => { console.error('contents sync:', err); setStatus('동기화 오류', 'err'); });
   FB.onSnapshot(FB.collection(FB.db, 'orders'), snap => {
-    orders = snap.docs.map(d => sanitizeOrderDates(d.data()));
-    saveOrdersLocal(); renderOrders(); mark('orders');
+    const allO = snap.docs.map(d => sanitizeOrderDates(d.data()));
+    orders = allO.filter(o => !o.deleted);
+    trashedOrders = allO.filter(o => o.deleted);
+    saveOrdersLocal(); renderOrders(); mark('orders'); updateTrashCount();
   }, err => { console.error('orders sync:', err); setStatus('동기화 오류', 'err'); });
   FB.onSnapshot(FB.collection(FB.db, 'quotes'), snap => {
     quoteHistory = snap.docs.map(d => d.data());
@@ -7382,19 +7395,197 @@ async function importOrdersFromExcel() {
   }
 }
 
+// ── 휴지통: 지운 항목을 바로 없애지 않고 deleted 표시 + 사유와 함께 같은 곳에 보관 ──
+let trashedOrders = [], trashedContents = [];
+const TRASH_REASONS = ['중복 기재', '계약 취소', '잘못 입력', '일정 취소'];
+function trashStamp(reason) {
+  return { deleted: true, deleted_at: new Date().toISOString(), deleted_reason: reason || '',
+           deleted_by: (window.FB && window.FB.user && window.FB.user.email) || '' };
+}
+function stripTrash(x) {
+  const y = { ...x };
+  ['deleted', 'deleted_at', 'deleted_reason', 'deleted_by', 'deleted_with_order'].forEach(k => delete y[k]);
+  return y;
+}
+async function trashWrite(col, item) {
+  setStatus('저장 중...', 'busy');
+  try {
+    const r = await fbSave(col, item);
+    setStatus(r.ok ? '저장됨' : '저장 실패', r.ok ? 'ok' : 'err');
+    return r;
+  } catch (e) { console.error('trash save', e); setStatus('저장 실패', 'err'); return { ok: false, reason: String(e) }; }
+}
+function updateTrashCount() {
+  const el = document.getElementById('trashCount');
+  const n = trashedOrders.length + trashedContents.filter(c => !c.deleted_with_order).length;
+  if (el) el.textContent = n ? String(n) : '';
+}
+function fmtTrashTime(iso) {
+  const d = new Date(iso || '');
+  if (isNaN(d.getTime())) return '-';
+  return `${fmtDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+// 사유 입력 창 — 결과: { reason, withLinked } 또는 null(취소)
+function askDelete(kind, label, linked) {
+  return new Promise(resolve => {
+    let ov = document.getElementById('deleteAskOverlay');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'deleteAskOverlay'; ov.className = 'modal-overlay'; document.body.appendChild(ov); }
+    const lk = linked || [];
+    ov.innerHTML = `<div class="modal" style="width:440px;max-width:94vw">
+      <div class="modal-head"><h3>🗑 ${kind} 삭제</h3><button class="icon-btn" data-act="no">✕</button></div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:12px">${escapeHtml(label)}</div>
+      <div class="form-group">
+        <label>삭제 사유 <span style="color:var(--text-4);font-weight:400;text-transform:none;letter-spacing:0">(휴지통에 같이 기록돼요)</span></label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+          ${TRASH_REASONS.map(r => `<button type="button" class="btn" data-reason="${escapeHtml(r)}" style="font-size:11.5px;padding:4px 10px">${escapeHtml(r)}</button>`).join('')}
+        </div>
+        <input type="text" id="deleteReasonInput" placeholder="예) 중복 기재로 인한 취소" />
+      </div>
+      ${lk.length ? `<div class="form-group" style="background:var(--bg-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px">
+        <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text);cursor:pointer;margin:0">
+          <input type="checkbox" id="deleteWithLinked" checked style="width:auto;margin:0" />
+          연결된 콘텐츠 ${lk.length}건도 함께 휴지통으로 (달력에서 빠짐)
+        </label>
+        <div style="margin-top:6px;font-size:11.5px;color:var(--text-3);line-height:1.7">
+          ${lk.map(c => `· ${escapeHtml(c.date || '-')} ${escapeHtml(c.channel || '')} ${escapeHtml(c.title || '')}`).join('<br>')}
+        </div>
+      </div>` : ''}
+      <div style="font-size:11px;color:var(--text-4)">휴지통(광고 수주 화면 위쪽)에서 언제든 되살릴 수 있어요.</div>
+      <div class="modal-actions">
+        <button class="btn" data-act="no">취소</button>
+        <button class="btn btn-primary" data-act="yes" style="background:var(--err);border-color:var(--err)">휴지통으로 이동</button>
+      </div></div>`;
+    const input = ov.querySelector('#deleteReasonInput');
+    ov.querySelectorAll('[data-reason]').forEach(b => b.onclick = () => { input.value = b.dataset.reason; input.focus(); });
+    const done = val => { ov.classList.remove('open'); resolve(val); };
+    ov.querySelectorAll('[data-act="no"]').forEach(b => b.onclick = () => done(null));
+    ov.querySelector('[data-act="yes"]').onclick = () => {
+      const w = ov.querySelector('#deleteWithLinked');
+      done({ reason: input.value.trim(), withLinked: w ? w.checked : false });
+    };
+    ov.onclick = e => { if (e.target === ov) done(null); };
+    ov.classList.add('open');
+    setTimeout(() => input.focus(), 50);
+  });
+}
 async function deleteOrder() {
   if (!editingOrderId) return;
-  if (!confirm('이 수주를 삭제할까요?')) return;
   const id = editingOrderId;
   const removed = orders.find(o => String(o.id) === String(id));
+  if (!removed) return;
+  const linked = contents.filter(c => String(c.order_id) === String(id));
+  const ans = await askDelete('수주', `${removed.company || ''} · ${removed.title || ''}`, linked);
+  if (!ans) return;
+  const stamp = trashStamp(ans.reason);
+  const tOrder = { ...removed, ...stamp };
+  const tContents = ans.withLinked ? linked.map(c => ({ ...c, ...stamp, deleted_with_order: String(id) })) : [];
   orders = orders.filter(o => String(o.id) !== String(id));
-  saveOrdersLocal();
-  closeOrderModal();
-  renderOrders();
-  const result = await pushOrderToSheet('delete', { id });
-  if (result && !result.ok) {
-    notifySyncFailure(`삭제: ${removed?.company || ''} / ${removed?.title || id}`, result.reason);
+  trashedOrders.push(tOrder);
+  if (tContents.length) {
+    const ids = new Set(tContents.map(c => String(c.id)));
+    contents = contents.filter(c => !ids.has(String(c.id)));
+    trashedContents.push(...tContents);
+    saveLocal(); render();
   }
+  saveOrdersLocal(); closeOrderModal(); renderOrders(); updateTrashCount();
+  const r = await trashWrite('orders', tOrder);
+  if (!r.ok) notifySyncFailure(`삭제: ${removed.company || ''} / ${removed.title || id}`, r.reason);
+  for (const c of tContents) {
+    const r2 = await trashWrite('contents', c);
+    if (!r2.ok) notifySyncFailure(`삭제(연결 콘텐츠): ${c.title || c.id}`, r2.reason);
+  }
+  showToast(`🗑 휴지통으로 이동 — 수주 1건${tContents.length ? ` + 콘텐츠 ${tContents.length}건` : ''}`);
+}
+// 콘텐츠 하나를 휴지통으로 (콘텐츠 창의 삭제, 휴지통의 '연결 끊긴 콘텐츠' 정리에서 공통 사용)
+async function trashContentById(id, defaultReason) {
+  const c = contents.find(x => String(x.id) === String(id));
+  if (!c) return false;
+  const ans = await askDelete('콘텐츠', `${c.date || ''} ${c.channel || ''} · ${c.title || ''}`, []);
+  if (!ans) return false;
+  const t = { ...c, ...trashStamp(ans.reason || defaultReason || '') };
+  contents = contents.filter(x => String(x.id) !== String(id));
+  trashedContents.push(t);
+  saveLocal(); render(); updateTrashCount();
+  const r = await trashWrite('contents', t);
+  if (!r.ok) notifySyncFailure(`삭제: ${c.title || id}`, r.reason);
+  showToast('🗑 콘텐츠를 휴지통으로 옮겼어요');
+  return true;
+}
+async function restoreTrashed(col, id) {
+  if (col === 'orders') {
+    const o = trashedOrders.find(x => String(x.id) === String(id));
+    if (!o) return;
+    const withC = trashedContents.filter(c => String(c.deleted_with_order) === String(id));
+    const clean = stripTrash(o);
+    trashedOrders = trashedOrders.filter(x => String(x.id) !== String(id));
+    orders.push(clean);
+    const cleanC = withC.map(stripTrash);
+    if (cleanC.length) {
+      const ids = new Set(cleanC.map(c => String(c.id)));
+      trashedContents = trashedContents.filter(c => !ids.has(String(c.id)));
+      contents.push(...cleanC);
+      saveLocal(); render();
+    }
+    saveOrdersLocal(); renderOrders(); updateTrashCount(); renderTrash();
+    const r = await trashWrite('orders', clean);
+    if (!r.ok) notifySyncFailure(`복원: ${clean.company || ''} / ${clean.title || id}`, r.reason);
+    for (const c of cleanC) await trashWrite('contents', c);
+    showToast(`↩ 되살림 — 수주 1건${cleanC.length ? ` + 콘텐츠 ${cleanC.length}건` : ''}`);
+  } else {
+    const c = trashedContents.find(x => String(x.id) === String(id));
+    if (!c) return;
+    const clean = stripTrash(c);
+    trashedContents = trashedContents.filter(x => String(x.id) !== String(id));
+    contents.push(clean);
+    saveLocal(); render(); updateTrashCount(); renderTrash();
+    const r = await trashWrite('contents', clean);
+    if (!r.ok) notifySyncFailure(`복원: ${clean.title || id}`, r.reason);
+    showToast('↩ 콘텐츠를 되살렸어요');
+  }
+}
+// 수주는 지워졌는데(예전 방식 삭제 등) 달력에 남아 있는 콘텐츠
+function orphanContents() {
+  const known = new Set([...orders, ...trashedOrders].map(o => String(o.id)));
+  return contents.filter(c => c.order_id && !known.has(String(c.order_id)));
+}
+function openTrash() {
+  let ov = document.getElementById('trashOverlay');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'trashOverlay'; ov.className = 'modal-overlay'; ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); }; document.body.appendChild(ov); }
+  ov.classList.add('open');
+  renderTrash();
+}
+function renderTrash() {
+  const ov = document.getElementById('trashOverlay');
+  if (!ov || !ov.classList.contains('open')) return;
+  const row = (left, right) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1;min-width:0;font-size:12.5px;line-height:1.6">${left}</div><div style="flex-shrink:0">${right}</div></div>`;
+  const reasonTag = r => `<span style="display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;background:rgba(201,119,102,.18);color:#e08475">${escapeHtml(r || '사유 없음')}</span>`;
+  const byNew = (a, b) => String(b.deleted_at || '').localeCompare(String(a.deleted_at || ''));
+  const tOrders = trashedOrders.slice().sort(byNew);
+  const tContents = trashedContents.filter(c => !c.deleted_with_order).sort(byNew);
+  const orphans = orphanContents();
+  const sec = (title, sub, body) => `<div style="margin:14px 0 4px;font-size:12px;font-weight:700;color:var(--text-2)">${title} <span style="font-weight:400;color:var(--text-4)">${sub}</span></div>${body}`;
+  const empty = t => `<div style="font-size:12px;color:var(--text-4);padding:6px 0">${t}</div>`;
+  const ordersHtml = tOrders.length ? tOrders.map(o => {
+    const n = trashedContents.filter(c => String(c.deleted_with_order) === String(o.id)).length;
+    return row(`<b>${escapeHtml(o.company || '-')}</b> · ${escapeHtml(o.title || '')} <span style="color:var(--text-3)">${fmtMoney(orderTotal(o))}원</span><br>
+        ${reasonTag(o.deleted_reason)} <span style="font-size:11px;color:var(--text-4)">${fmtTrashTime(o.deleted_at)} 삭제${n ? ` · 콘텐츠 ${n}건 같이` : ''}</span>`,
+      `<button class="btn" style="font-size:11.5px;padding:4px 10px" onclick="restoreTrashed('orders','${escapeHtml(String(o.id))}')">↩ 되살리기</button>`);
+  }).join('') : empty('지운 수주가 없어요.');
+  const contentsHtml = tContents.length ? tContents.map(c => row(
+      `<b>${escapeHtml(c.date || '-')}</b> ${escapeHtml(c.channel || '')} · ${escapeHtml(c.title || '')}<br>
+        ${reasonTag(c.deleted_reason)} <span style="font-size:11px;color:var(--text-4)">${fmtTrashTime(c.deleted_at)} 삭제</span>`,
+      `<button class="btn" style="font-size:11.5px;padding:4px 10px" onclick="restoreTrashed('contents','${escapeHtml(String(c.id))}')">↩ 되살리기</button>`)).join('') : empty('따로 지운 콘텐츠가 없어요.');
+  const orphanHtml = orphans.length ? orphans.map(c => row(
+      `<b>${escapeHtml(c.date || '-')}</b> ${escapeHtml(c.channel || '')} · ${escapeHtml(c.title || '')} <span style="color:var(--text-3)">${escapeHtml(c.company || '')}</span>`,
+      `<button class="btn" style="font-size:11.5px;padding:4px 10px" onclick="trashContentById('${escapeHtml(String(c.id))}', '수주 삭제로 인한 정리').then(() => renderTrash())">🗑 휴지통으로</button>`)).join('') : empty('없어요. 달력과 수주가 잘 맞아요.');
+  ov.innerHTML = `<div class="modal" style="width:620px;max-width:96vw">
+    <div class="modal-head"><h3>🗑 휴지통</h3><button class="icon-btn" onclick="document.getElementById('trashOverlay').classList.remove('open')">✕</button></div>
+    <div style="max-height:66vh;overflow:auto;padding-right:4px">
+      ${orphans.length ? sec('⚠ 수주가 지워졌는데 달력에 남은 콘텐츠', `${orphans.length}건 · 예전 방식으로 수주만 지워진 경우`, orphanHtml) : ''}
+      ${sec('지운 수주', `${tOrders.length}건`, ordersHtml)}
+      ${sec('지운 콘텐츠', `${tContents.length}건 (수주와 함께 지운 건은 위 수주에 포함)`, contentsHtml)}
+    </div></div>`;
 }
 
 // money input auto-comma
@@ -8795,17 +8986,9 @@ async function _saveContent() {
 
 async function deleteContent() {
   if (!editingId) return;
-  if (!confirm('이 콘텐츠를 삭제할까요?')) return;
   const id = editingId;
-  const removed = contents.find(c => String(c.id) === String(id));
-  contents = contents.filter(c => String(c.id) !== String(id));
-  saveLocal();
   closeModal();
-  render();
-  const result = await pushToSheet('delete', { id });
-  if (result && !result.ok) {
-    notifySyncFailure(`삭제: ${removed?.title || id}`, result.reason);
-  }
+  await trashContentById(id, '');
 }
 
 // ── Settings ──
