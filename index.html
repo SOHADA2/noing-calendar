@@ -427,6 +427,13 @@
 
     /* 세금계산서/입금 일괄 편집 (드래그 선택) */
     .bulk-cell { cursor: pointer; user-select: none; display: inline-block; }
+    /* 금액 칸 드래그 합계 */
+    #ordersBody td.amount { user-select: none; }
+    #ordersBody td.amt-selected { background: rgba(201,100,66,.18) !important; box-shadow: inset 3px 0 0 var(--accent); }
+    #amtSumTip { position: fixed; z-index: 4000; pointer-events: none; display: none; white-space: nowrap;
+      background: var(--bg-2); border: 1px solid var(--accent); border-radius: 8px; padding: 7px 11px;
+      font-size: 12.5px; color: var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.45); font-variant-numeric: tabular-nums; }
+    #amtSumTip .sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
     .bulk-cell.bulk-selected {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
@@ -2532,7 +2539,7 @@
     </div>
 
     <div class="form-row">
-      <div class="form-group"><label>수주일</label><input type="date" id="oDate" /></div>
+      <div class="form-group"><label style="display:flex;align-items:center;gap:6px">수주일 <span id="oDateLockNote" style="display:none;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-4)">· 최초 수주일 고정</span><button type="button" id="oDateUnlock" onclick="unlockOrderDate()" style="display:none;margin-left:auto;font-size:10.5px;padding:1px 7px;border-radius:5px;border:1px solid var(--border-2);background:transparent;color:var(--text-3);cursor:pointer;font-family:inherit">변경</button></label><input type="date" id="oDate" /></div>
       <div class="form-group"><label>진행 상태</label>
         <select id="oStatus">
           <option value="협의중">협의중</option>
@@ -3057,7 +3064,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.49.0';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.50.1';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -4497,6 +4504,97 @@ document.addEventListener('mouseup', (e) => {
   // 단일 클릭·드래그 모두 상태 변경 메뉴 (세금계산서 단일 클릭도 상세모달 대신 상태변경)
   openBulkMenu(d.field, d.ids, e.clientX, e.clientY);
 });
+// ── 금액 칸 드래그 → 고른 수주의 합계를 마우스 옆에 표시 ──
+// 끌기: 연속 범위 / Ctrl(⌘)+클릭: 하나씩 더하기·빼기 / Shift+클릭: 범위 더하기 / Esc·다른 곳 클릭: 해제
+let amtDrag = null;   // { anchorId, ids:Set, moved }
+let amtSel = null;    // { anchorId, ids:Set }
+function amtTip() {
+  let t = document.getElementById('amtSumTip');
+  if (!t) { t = document.createElement('div'); t.id = 'amtSumTip'; document.body.appendChild(t); }
+  return t;
+}
+function amtHighlight(ids) {
+  document.querySelectorAll('#ordersBody td.amt-selected').forEach(td => td.classList.remove('amt-selected'));
+  ids.forEach(id => {
+    const tr = [...document.querySelectorAll('#ordersBody tr[data-oid]')].find(r => r.dataset.oid === String(id));
+    const td = tr && tr.querySelector('td.amount');
+    if (td) td.classList.add('amt-selected');
+  });
+}
+function amtShow(ids, x, y) {
+  let sum = 0, n = 0;
+  ids.forEach(id => { const o = orders.find(v => String(v.id) === String(id)); if (o) { sum += orderTotal(o); n++; } });
+  const t = amtTip();
+  t.innerHTML = `<b>${n}건 · ${fmtMoney(sum)}원</b><div class="sub">VAT 포함 ${fmtMoney(sum + Math.round(sum * 0.1))}원</div>`;
+  t.style.display = 'block';
+  t.style.left = Math.max(8, Math.min(x + 16, innerWidth - t.offsetWidth - 8)) + 'px';
+  t.style.top = Math.max(8, Math.min(y + 16, innerHeight - t.offsetHeight - 8)) + 'px';
+}
+function amtClear() {
+  amtSel = null; amtDrag = null;
+  document.querySelectorAll('#ordersBody td.amt-selected').forEach(td => td.classList.remove('amt-selected'));
+  const t = document.getElementById('amtSumTip'); if (t) t.style.display = 'none';
+}
+document.addEventListener('mousedown', (e) => {
+  const td = e.target.closest('#ordersBody td.amount');
+  if (!td || e.button !== 0 || isMobileView()) { if (amtSel) amtClear(); return; }
+  const tr = td.closest('tr[data-oid]'); if (!tr) return;
+  const id = tr.dataset.oid;
+  e.preventDefault();   // 글자 드래그 선택 대신 금액 칸 선택
+  if (e.ctrlKey || e.metaKey) {
+    if (!amtSel) amtSel = { anchorId: id, ids: new Set() };
+    if (amtSel.ids.has(id)) amtSel.ids.delete(id); else amtSel.ids.add(id);
+    amtSel.anchorId = id;
+    bulkSuppressClickUntil = Date.now() + 400;
+    if (!amtSel.ids.size) { amtClear(); return; }
+    amtHighlight(amtSel.ids); amtShow(amtSel.ids, e.clientX, e.clientY);
+    return;
+  }
+  if (e.shiftKey && amtSel) {
+    const rows = rowIdsInOrder(), a = rows.indexOf(amtSel.anchorId), c = rows.indexOf(id);
+    if (a !== -1 && c !== -1) { const [lo, hi] = a <= c ? [a, c] : [c, a]; rows.slice(lo, hi + 1).forEach(r => amtSel.ids.add(r)); }
+    else amtSel.ids.add(id);
+    bulkSuppressClickUntil = Date.now() + 400;
+    amtHighlight(amtSel.ids); amtShow(amtSel.ids, e.clientX, e.clientY);
+    return;
+  }
+  amtClear();
+  amtDrag = { anchorId: id, ids: new Set([id]), moved: false };
+});
+document.addEventListener('mouseover', (e) => {
+  if (!amtDrag) return;
+  const tr = e.target.closest('#ordersBody tr[data-oid]'); if (!tr) return;
+  const rows = rowIdsInOrder(), a = rows.indexOf(amtDrag.anchorId), c = rows.indexOf(tr.dataset.oid);
+  if (a === -1 || c === -1) return;
+  if (c !== a) amtDrag.moved = true;
+  const [lo, hi] = a <= c ? [a, c] : [c, a];
+  amtDrag.ids = new Set(rows.slice(lo, hi + 1));
+  if (amtDrag.moved) amtHighlight(amtDrag.ids);
+});
+document.addEventListener('mousemove', (e) => { if (amtDrag && amtDrag.moved) amtShow(amtDrag.ids, e.clientX, e.clientY); });
+document.addEventListener('mouseup', (e) => {
+  if (!amtDrag) return;
+  const d = amtDrag; amtDrag = null;
+  if (!d.moved) return;   // 그냥 클릭이면 원래대로 행 메뉴
+  bulkSuppressClickUntil = Date.now() + 400;
+  amtSel = { anchorId: d.anchorId, ids: d.ids };
+  amtShow(d.ids, e.clientX, e.clientY);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && amtSel) amtClear(); });
+// 표가 다시 그려져도(정렬·실시간 갱신) 고른 칸 표시는 유지
+(function () {
+  const orig = renderOrders;
+  renderOrders = function () {
+    const r = orig.apply(this, arguments);
+    if (amtSel) {
+      const alive = new Set(rowIdsInOrder());
+      amtSel.ids = new Set([...amtSel.ids].filter(id => alive.has(id)));
+      if (amtSel.ids.size) amtHighlight(amtSel.ids); else amtClear();
+    }
+    return r;
+  };
+})();
+
 // 일괄 편집 클릭이 row 모달을 열지 않도록 캡처 단계에서 차단
 document.addEventListener('click', (e) => {
   if (Date.now() < bulkSuppressClickUntil && e.target.closest('#ordersBody')) {
@@ -5229,7 +5327,8 @@ function openOrderModal(id) {
     const o = orders.find(x => String(x.id) === String(id));
     if (!o) return;
     document.getElementById('orderModalTitle').textContent = '광고 수주 수정';
-    document.getElementById('oDate').value = o.order_date || today;
+    document.getElementById('oDate').value = o.order_date || '';   // 비어 있어도 오늘 날짜로 채우지 않음(수정일이 수주일로 바뀌는 것 방지)
+    setOrderDateLock(true);
     document.getElementById('oStatus').value = o.status || '협의중';
     document.getElementById('oCompany').value = o.company || '';
     document.getElementById('oTitle').value = o.title || '';
@@ -5263,6 +5362,7 @@ function openOrderModal(id) {
   } else {
     document.getElementById('orderModalTitle').textContent = '광고 수주 추가';
     document.getElementById('oDate').value = today;
+    setOrderDateLock(false);
     document.getElementById('oStatus').value = '협의중';
     document.getElementById('oCompany').value = '';
     document.getElementById('oTitle').value = '';
@@ -5298,6 +5398,23 @@ function openOrderModal(id) {
   renderContentScheduleRows();
   document.getElementById('orderModalOverlay').classList.add('open');
   setTimeout(() => document.getElementById('oCompany').focus(), 50);
+}
+
+// 수주일은 정산 기준 — 수정 창에서는 잠가 두고, 꼭 바꿔야 할 때만 [변경]으로 푼다
+function setOrderDateLock(lock) {
+  const el = document.getElementById('oDate');
+  el.readOnly = !!lock;
+  el.style.opacity = lock ? '.75' : '';
+  el.style.pointerEvents = lock ? 'none' : '';
+  document.getElementById('oDateUnlock').style.display = lock ? '' : 'none';
+  document.getElementById('oDateLockNote').style.display = lock ? '' : 'none';
+}
+function unlockOrderDate() {
+  if (!confirm('수주일은 정산 기준이라 처음 날짜로 고정해 두었어요.\n잘못 입력한 경우에만 바꿔 주세요. 바꿀까요?')) return;
+  setOrderDateLock(false);
+  const el = document.getElementById('oDate');
+  el.focus();
+  try { el.showPicker && el.showPicker(); } catch (e) {}
 }
 
 // 채널 입력 → 채널별 콘텐츠 일정 행 자동 생성
