@@ -1504,6 +1504,7 @@
       text-align: center;
       -moz-appearance: textfield;
     }
+    .due-inputs .due-time-btn { flex: 1 1 auto; width: 100%; min-width: 0; text-align: left; padding: 7px 10px; font-size: 13px; color: var(--text-4); }
     .due-inputs input[type=time] {
       flex: 1 1 auto;
       width: 100%;
@@ -2926,21 +2927,21 @@
         <div class="due-col">
           <div class="due-inputs">
             <input type="number" id="fDueStoryboardDay" placeholder="일" min="1" max="31" />
-            <input type="time" id="fDueStoryboardTime" step="300" />
+            <input type="hidden" id="fDueStoryboardTime" value="" /><button type="button" class="time-btn due-time-btn" data-placeholder="시간 (선택)" onclick="openClockPickerEl(this.previousElementSibling, this)">시간 (선택)</button>
           </div>
           <div class="due-label">콘티</div>
         </div>
         <div class="due-col">
           <div class="due-inputs">
             <input type="number" id="fDueShootDay" placeholder="일" min="1" max="31" />
-            <input type="time" id="fDueShootTime" step="300" />
+            <input type="hidden" id="fDueShootTime" value="" /><button type="button" class="time-btn due-time-btn" data-placeholder="시간 (선택)" onclick="openClockPickerEl(this.previousElementSibling, this)">시간 (선택)</button>
           </div>
           <div class="due-label">촬영</div>
         </div>
         <div class="due-col">
           <div class="due-inputs">
             <input type="number" id="fDueDraftDay" placeholder="일" min="1" max="31" />
-            <input type="time" id="fDueDraftTime" step="300" />
+            <input type="hidden" id="fDueDraftTime" value="" /><button type="button" class="time-btn due-time-btn" data-placeholder="시간 (선택)" onclick="openClockPickerEl(this.previousElementSibling, this)">시간 (선택)</button>
           </div>
           <div class="due-label">초안</div>
         </div>
@@ -3064,7 +3065,7 @@
 
 <script>
 // ── Constants ──
-const APP_VERSION = '2.50.1';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
+const APP_VERSION = '2.50.2';  // 새 HTML 배포 시 이 숫자를 올리세요 (SemVer: MAJOR.MINOR.PATCH)
 const STORAGE_DATA = 'cc-data-v2';
 const STORAGE_API  = 'cc-api-url';
 
@@ -8208,6 +8209,7 @@ function openModal(dateStr, id) {
     document.getElementById('fDueShootTime').value = sh.time;
     document.getElementById('fDueDraftDay').value = dr.day;
     document.getElementById('fDueDraftTime').value = dr.time;
+    syncDueTimeBtns();
     document.getElementById('fMemo').value = c.memo || '';
     document.getElementById('fUrl').value = c.publish_url || '';
     insightEditUrls = (c.insight_urls || '').split('|').filter(Boolean);
@@ -8235,6 +8237,7 @@ function openModal(dateStr, id) {
     document.getElementById('fDueShootTime').value = '';
     document.getElementById('fDueDraftDay').value = '';
     document.getElementById('fDueDraftTime').value = '';
+    syncDueTimeBtns();
     document.getElementById('fMemo').value = '';
     document.getElementById('fUrl').value = '';
     insightEditUrls = [];
@@ -9568,6 +9571,16 @@ function setFTimeValue(hhmm) {
 }
 function openClockPicker(inputId, btnId) {
   openClockPickerEl(document.getElementById(inputId), document.getElementById(btnId));
+}
+// 데드라인 시각 버튼 글자를 숨은 값에 맞춤
+function syncDueTimeBtns() {
+  ['Storyboard', 'Shoot', 'Draft'].forEach(k => {
+    const inp = document.getElementById('fDue' + k + 'Time');
+    const btn = inp && inp.nextElementSibling;
+    if (!btn) return;
+    btn.textContent = inp.value ? fmtTimeKo(inp.value) : (btn.dataset.placeholder || '시간 (선택)');
+    btn.style.color = inp.value ? 'var(--text)' : 'var(--text-4)';
+  });
 }
 // 요소 기반 (동적 행에서도 사용 가능)
 function openClockPickerEl(inp, btn) {
