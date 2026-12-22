@@ -743,6 +743,33 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
 @media (max-width:900px){.ig-multi{justify-content:flex-start}.ig-multi .phone{width:min(380px,84vw)}}
 .ig-bgimg{position:absolute;inset:-60px;background:#111 center/cover no-repeat;filter:blur(38px) brightness(.42) saturate(1.1);transition:background-image .4s;pointer-events:none}
 .ig-wrap{position:relative}
+/* 폰 양옆 설명 카드(12.22, 릴스 콘티와 같은 모양) */
+.ig-main{--PW:min(480px,94vw,calc((100vh - 290px) * .8 + 2px));display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:44px;align-items:start;width:min(calc(100vw - 130px),calc(var(--PW) + 720px))}
+.ig-main[hidden]{display:none}
+.ig-col{display:flex;flex-direction:column;gap:14px;min-width:0;padding-top:62px}
+.ig-left{align-items:flex-end}.ig-right{align-items:flex-start}
+.ig-card{margin:0;position:relative;z-index:3;box-sizing:border-box;width:100%;max-width:300px;color:#f3efe7;font-size:13.5px;line-height:1.6;background:#22211f;border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:12px 15px 14px;box-shadow:0 8px 26px rgba(0,0,0,.3);word-break:keep-all;overflow-wrap:anywhere}
+.ig-card[hidden]{display:none}
+.ic-h{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#fff;padding-bottom:8px;margin-bottom:9px;border-bottom:1px dashed rgba(255,255,255,.22)}
+.ic-h .tag{font-size:11px;font-weight:700;color:#2b1d00;background:var(--brand);border-radius:4px;padding:1px 6px}
+.ic-h em{margin-left:auto;font-style:normal;font-weight:600;color:#cfc8ba;font-size:12px}
+.ic-k{font-size:11.5px;font-weight:700;color:#a9a296;margin-bottom:2px}
+.ic-t{margin:0;white-space:pre-line;max-height:calc(100vh - 260px);overflow-y:auto}.ic-t.dim{color:#a9a296}
+.ic-t+.ic-k{margin-top:9px}
+.ig-card.lead::after{content:'';position:absolute;top:21px;width:44px;border-top:1.5px dashed rgba(255,255,255,.42);pointer-events:none}
+.ig-card.lead::before{content:'';position:absolute;top:17px;width:9px;height:9px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(255,176,32,.22);pointer-events:none}
+.ig-left .lead::after{left:100%}.ig-left .lead::before{left:calc(100% + 40px)}
+.ig-right .lead::after{right:100%}.ig-right .lead::before{right:calc(100% + 40px)}
+@media (max-width:900px){
+  .ig-modal{overflow-y:auto;align-items:flex-start;padding:12px 10px 26px}
+  .ig-wrap{margin:auto;max-height:none}
+  .ig-main{display:flex;flex-direction:column;align-items:center;gap:10px;width:auto}
+  .ig-col{display:contents}
+  .ig-main>.phone{order:1}#igTxt{order:2}#igImg{order:3}
+  .ig-card{max-width:none;width:var(--PW);font-size:13px;padding:11px 13px 12px;border-radius:12px}
+  .ig-card.lead::before,.ig-card.lead::after{display:none}
+  .ic-t{max-height:none}
+}
 .ig-stagec{overflow:hidden}
 .ig-wm{position:absolute;inset:-60%;pointer-events:none;opacity:.16;background-repeat:repeat;background-size:300px 170px;transform:rotate(-24deg);animation:igwm 38s linear infinite}
 @keyframes igwm{from{background-position:0 0}to{background-position:300px 170px}}
@@ -930,6 +957,8 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
   <button class="ig-close" onclick="closeInsta()" aria-label="닫기" title="닫기 (Esc)">×</button>
   <div class="ig-wrap">
     <div class="ig-multi" id="igMulti" hidden></div>
+    <div class="ig-main" id="igMain">
+    <div class="ig-col ig-left"><section class="ig-card lead" id="igTxt" hidden></section></div>
     <div class="phone" id="igPhone1">
       <div class="ig-head"><img src="img/logo.png" alt=""><b id="igName">one_home_life</b><select id="igChSel" title="채널마다 표지·멘션이 다를 때 골라 보기" onchange="IGACC=this.value;openInsta()" hidden></select></div>
       <div class="ig-stagec">
@@ -947,6 +976,8 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
         <svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
       </div>
       <div class="ig-cap" id="igCap"></div>
+    </div>
+    <div class="ig-col ig-right"><section class="ig-card lead" id="igImg" hidden></section></div>
     </div>
   </div>
 </div>
@@ -2164,7 +2195,7 @@ function igPhone(acc) {   // 채널 하나 = 폰 하나(그 채널 표지 + 공�
 function openInsta() {
   const accs = [igAccount(), ...chCovers().map(c => c.ch)].filter((a, i, arr) => arr.findIndex(x => accKey(x) === accKey(a)) === i);
   const multi = accs.length > 1;
-  $('#igMulti').hidden = !multi; $('#igPhone1').hidden = multi; $('#igChSel').hidden = true;
+  $('#igMulti').hidden = !multi; $('#igPhone1').hidden = multi; $('#igMain').hidden = multi; $('#igChSel').hidden = true;
   if (multi) {   // 채널 수만큼 폰을 나란히
     igWatermark();
     const box = $('#igMulti'); box.textContent = '';
@@ -2194,6 +2225,24 @@ function igMark(k) {
   // (장마다 바뀌던 '속지 n · 시안' 글 상자는 높이가 달라 화면이 덜컹거려서 뺐다 — 사용자 요청)
   const c = IGS[k];
   $('#igBg').style.backgroundImage = c.img ? `url("${c.img}")` : 'none';
+  cnNote(c);
+}
+// 폰 양옆 칸: 왼쪽 = 이 장의 글(제목·내용), 오른쪽 = 이미지 설명. 폰 화면 위엔 얹지 않는다
+function cnNote(c) {
+  const L = $('#igTxt'), G = $('#igImg'); L.textContent = ''; G.textContent = '';
+  if (!c) { L.hidden = G.hidden = true; return; }
+  const lb = labelOf(c), k = IGS.indexOf(c);
+  const h = el('div', 'ic-h'); h.append(el('b', null, cardName(c)), el('em', null, `${k + 1} / ${IGS.length}`));
+  L.append(h);
+  let any = false;
+  ['sub', 'detail'].forEach(f => { const t = (c[f] || '').trim(); if (!t) return; any = true; L.append(el('div', 'ic-k', lb[f]), el('p', 'ic-t', t)); });
+  if (!any) L.append(el('p', 'ic-t dim', '(글 없음)'));
+  L.hidden = false;
+  const d = (c.desc || '').trim(), h2 = el('div', 'ic-h');
+  h2.append(lb.desc);
+  if (c.img && isRef(c)) h2.append(el('b', 'tag', '참고 이미지'));
+  G.append(h2, el('p', d ? 'ic-t' : 'ic-t dim', d || '(설명 없음)'));
+  G.hidden = !d && !c.img;
 }
 // 그림 위 옅은 카피라이트 (예시 화면을 캡처해 다른 데 쓰지 못하게) — 글자를 SVG 타일로 만들어 깐다
 function igWatermark() {
