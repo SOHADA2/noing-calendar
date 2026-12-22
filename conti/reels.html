@@ -621,10 +621,15 @@ button.bgm-ad{cursor:pointer}
 .ig-top b{display:flex;align-items:center;gap:1cqw;font-size:5.6cqw;font-weight:700;letter-spacing:-.02em}
 .ig-top b svg{width:4cqw;height:4cqw}.ig-top>svg{width:7cqw;height:7cqw}
 /* 폰 + 양옆 설명(12.22): 왼쪽 '장면'(나레이션·자막) ── 폰 ── 오른쪽 '촬영', 점선으로 폰에 잇는다. 폰 화면 위엔 아무것도 얹지 않는다 */
-.ig-main{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:44px;align-items:start;width:min(calc(100vw - 130px),calc(var(--W) + 760px))}   /* 양옆 130px = 오른쪽 위 닫기(×)와 안 겹치게 */
-.ig-col{display:flex;flex-direction:column;gap:14px;min-width:0;padding-top:calc(var(--H) * .07)}
-.ig-left{align-items:flex-end}.ig-right{align-items:flex-start}
-.ig-center{padding-top:0;align-items:center;gap:8px}
+/* 왼쪽 = 릴스 화면(폰 + 바로 아래 조작판), 오른쪽 = 촬영 / 대본 / BGM (12.22). 오른쪽 칸 높이 = 폰 높이, BGM 은 맨 아래 고정이라 위 글 길이에 안 흔들림 */
+.ig-main{display:grid;grid-template-columns:auto minmax(0,380px);column-gap:44px;align-items:start;justify-content:center;width:min(calc(100vw - 130px),calc(var(--W) + 424px))}   /* 오른쪽 130px 여백 = 닫기(×)와 안 겹치게 */
+.ig-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ig-center{align-items:center;gap:8px}
+.ig-right{height:calc(var(--H) + 96px);align-items:stretch}   /* 폰 + 간격 8 + 조작판 88 → BGM 아래 끝 = 조작판 아래 끝 */
+.ig-dock{height:88px}
+.ig-right .ig-card{max-width:none;flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.ig-right .ig-card>ul,.ig-right .ig-card>.ic-t{min-height:0;overflow-y:auto}   /* 넘치면 카드 안에서만 스크롤(카드에 overflow 를 주면 점선이 잘림) */
+.ig-right .ig-bgmcard{flex:none;margin-top:auto}
 .ig-card{margin:0;position:relative;z-index:3;box-sizing:border-box;width:100%;max-width:320px;color:#f3efe7;font-size:13.5px;line-height:1.6;background:#22211f;border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:12px 15px 14px;box-shadow:0 8px 26px rgba(0,0,0,.3);word-break:keep-all;overflow-wrap:anywhere}
 .ig-card[hidden]{display:none}
 .ic-h{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#fff;padding-bottom:8px;margin-bottom:9px;border-bottom:1px dashed rgba(255,255,255,.22)}
@@ -637,10 +642,7 @@ button.bgm-ad{cursor:pointer}
 /* 점선 지시선: 설명 카드 → 폰 가장자리(끝에 점) */
 .ig-card.lead::after{content:'';position:absolute;top:21px;width:44px;border-top:1.5px dashed rgba(255,255,255,.42);pointer-events:none}
 .ig-card.lead::before{content:'';position:absolute;top:17px;width:9px;height:9px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(255,176,32,.22);pointer-events:none}
-.ig-left .lead::after{left:100%}.ig-left .lead::before{left:calc(100% + 40px)}
 .ig-right .lead::after{right:100%}.ig-right .lead::before{right:calc(100% + 40px)}
-.ig-scene .ic-t{max-height:calc(var(--H) * .42);overflow-y:auto}
-.ig-shotnote ul{max-height:calc(var(--H) * .62);overflow-y:auto}   /* 카드 자체에 overflow 를 주면 점선 지시선이 잘린다 */
 /* 폰 바로 아래 붙은 조작판: 클립 진행 + 이전·재생·다음·나레이션 */
 .ig-dock{box-sizing:border-box;width:var(--W);background:#1c1b19;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:10px 10px 10px;box-shadow:0 8px 26px rgba(0,0,0,.35)}
 .ig-prog{display:flex;align-items:center;gap:10px;padding:0 2px 9px}   /* 클립 진행(실제 화면엔 없음 — 폰 밖) */
@@ -655,28 +657,28 @@ button.bgm-ad{cursor:pointer}
 .ig-b.on{background:var(--brand);color:#2b1d00}.ig-b.on:hover{background:#ffc04d}
 .ig-b[hidden]{display:none}
 /* BGM 레퍼런스 카드: 곡마다 한 줄씩(이름이 잘리지 않게 줄바꿈), 누르면 그 곡으로, 다시 누르면 끄기 */
-.bgm-l{display:flex;flex-direction:column;gap:6px}
-.bgm-o{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:inherit;border-radius:10px;padding:7px 9px;cursor:pointer}
+.bgm-l{display:flex;flex-direction:column;gap:5px}
+.bgm-o{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:inherit;border-radius:9px;padding:5px 9px;cursor:pointer}
 .bgm-o:hover{background:rgba(255,255,255,.09)}
 .bgm-o.on{border-color:var(--brand);background:rgba(255,176,32,.13)}
 .bgm-o:disabled{cursor:default;opacity:.6}
-.bgm-o i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.12);color:#fff}
+.bgm-o i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.12);color:#fff}
 .bgm-o.on i{background:var(--brand);color:#2b1d00}
-.bgm-o .t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.bgm-o .t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:7px;line-height:1.4}   /* 곡 · 가수 한 줄, 길면 줄바꿈(자르지 않음) */
 .bgm-o .t b{font-size:13px;font-weight:600}.bgm-o .t small{font-size:11.5px;color:#a9a296}
 .bgm-o .lk{flex:none;font-size:11.5px;color:#f3eee6;text-decoration:underline;white-space:nowrap;padding:2px 0 2px 4px}
-.bgm-v{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12px;color:#cfc8ba}
+.bgm-v{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:11.5px;font-weight:600;color:#a9a296}
 .bgm-v[hidden]{display:none}
-.bgm-v input{flex:1;accent-color:var(--brand)}
+.bgm-v input{width:78px;accent-color:var(--brand)}
 .ig-voice{width:var(--W);box-sizing:border-box}
 @media (max-width:900px){
   .ig-modal{padding:12px 10px 26px}
   .ig-wrap{--H:min(72vh,720px,calc(92vw * 16 / 9))}
-  .ig-main,.ig-col{display:contents}   /* 모바일: 폰 → 조작판 → 장면 → 촬영 → BGM → 목소리 (조작판이 폰 바로 아래) */
-  .ig-phone{order:1}.ig-dock{order:2}.ig-scene{order:3}.ig-shotnote{order:4}.ig-bgmcard{order:5}.ig-voice{order:6}
+  .ig-main,.ig-col{display:contents}   /* 모바일: 폰 → 조작판 → 촬영 → 대본 → BGM → 목소리 (조작판이 폰 바로 아래) */
+  .ig-phone{order:1}.ig-dock{order:2}.ig-shotnote{order:3}.ig-scene{order:4}.ig-bgmcard{order:5}.ig-voice{order:6}
+  .ig-right .ig-card{display:block}.ig-right .ig-bgmcard{margin-top:0}.ig-dock{height:auto}
   .ig-card{max-width:none;width:var(--W);font-size:13px;padding:11px 13px 12px;border-radius:12px}
   .ig-card.lead::before,.ig-card.lead::after{display:none}
-  .ig-scene .ic-t,.ig-shotnote ul{max-height:none}
 }
 .ig-phone{container-type:size}
 /* 자막 = life 채널 릴스와 같게: 한 줄, 흰 글자 + 검정 52% 둥근 상자, 글자 = 화면 폭 6.5%, 상자 가운데 = 높이 71.6% (넘치면 글자만 줄임) */
@@ -979,15 +981,6 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
   <button class="ig-close" onclick="closeInsta()" aria-label="닫기" title="닫기 (Esc)">×</button>
   <div class="ig-wrap">
     <div class="ig-main">
-    <div class="ig-col ig-left">
-      <section class="ig-card ig-scene lead" id="igScene" hidden></section>
-      <section class="ig-card ig-bgmcard" id="igBgmCard">
-        <div class="ic-h">🎵 BGM 레퍼런스 <span id="igBgmCnt"></span></div>
-        <div class="bgm-l" id="igBgmList"></div>
-        <label class="bgm-v" id="igBgmVolRow">크기 <input type="range" id="igBgmVol" min="0" max="100" value="22" title="BGM 크기" oninput="bgmVolume(this.value)"></label>
-        <div class="ic-f" id="igBgmNote"></div>
-      </section>
-    </div>
     <div class="ig-col ig-center">
     <div class="ig-phone" id="igPhone" title="왼쪽·오른쪽을 누르면 이전·다음 클립, 가운데는 멈춤">
       <div class="ig-stage" id="igStage"></div>
@@ -1019,6 +1012,12 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
     </div>
     <div class="ig-col ig-right">
       <aside class="ig-card ig-shotnote lead" id="igShot" hidden></aside>
+      <section class="ig-card ig-scene lead" id="igScene" hidden></section>
+      <section class="ig-card ig-bgmcard" id="igBgmCard">
+        <div class="ic-h">🎵 BGM 레퍼런스 <span id="igBgmCnt"></span><label class="bgm-v" id="igBgmVolRow">크기 <input type="range" id="igBgmVol" min="0" max="100" value="22" title="BGM 크기" oninput="bgmVolume(this.value)"></label></div>
+        <div class="bgm-l" id="igBgmList"></div>
+        <div class="ic-f" id="igBgmNote"></div>
+      </section>
     </div>
     </div>
   </div>
@@ -2511,7 +2510,7 @@ function shotNote(i) {
   const lines = (c.shots || '').split('\n').map(x => x.trim().replace(/^[-·•]\s*/, '')).filter(Boolean);
   if (!lines.length && !c.photos.length) { note.hidden = true; return; }
   const h = el('div', 'ic-h');
-  h.append('촬영');
+  h.append(el('b', null, '촬영'), el('span', null, `장면 ${i + 1}`));
   if (c.photos.length) h.append(el('b', 'tag', '예시 사진'));
   note.append(h);
   if (lines.length) { const ul = el('ul'); lines.forEach(x => ul.append(el('li', null, x))); note.append(ul); }
@@ -2523,7 +2522,7 @@ function sceneNote(i) {
   if (!c) { box.hidden = true; return; }
   const t = takeOf(), sec = t ? (i + 1 < t.marks.length ? t.marks[i + 1] : t.dur) - t.marks[i] : clipDur(c);
   const h = el('div', 'ic-h');
-  h.append(el('b', null, `장면 ${i + 1}`), el('span', null, `/ ${S.clips.length}`), el('em', null, `약 ${Math.max(1, Math.round(sec))}초`));
+  h.append(el('b', null, '대본'), el('span', null, `장면 ${i + 1} / ${S.clips.length}`), el('em', null, `약 ${Math.max(1, Math.round(sec))}초`));
   const nar = c.narration.trim();
   box.append(h, el('div', 'ic-k', '나레이션 · 자막'), el('p', nar ? 'ic-t' : 'ic-t dim', nar || noNar()));
   box.hidden = false;
