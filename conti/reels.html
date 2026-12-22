@@ -631,9 +631,23 @@ button.bgm-ad{cursor:pointer}
 .ig-top{position:absolute;left:4cqw;right:4cqw;top:3cqh;display:flex;justify-content:space-between;align-items:center;color:#fff;pointer-events:none}
 .ig-top b{display:flex;align-items:center;gap:1cqw;font-size:5.6cqw;font-weight:700;letter-spacing:-.02em}
 .ig-top b svg{width:4cqw;height:4cqw}.ig-top>svg{width:7cqw;height:7cqw}
-.ig-shotnote{position:absolute;left:3cqw;right:3cqw;top:9.5cqh;color:#fff;font-size:11.5px;line-height:1.4;background:rgba(0,0,0,.46);border-radius:9px;padding:6px 9px;pointer-events:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;word-break:keep-all}
+/* 폰 + 예시 사진 설명: 넓은 화면 = 폰 가운데, 설명은 오른쪽 칸 / 좁은 화면(모바일) = 폰 아래 (12.22 — 폰 화면 위에 얹으면 그림·자막을 가렸다) */
+.ig-main{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:22px;align-items:start;width:min(calc(100vw - 130px),calc(min(76vh,720px) * 9 / 16 + 660px))}   /* 오른쪽 위 닫기(×)와 겹치지 않게 양옆 여백 */
+.ig-main>.ig-phone{grid-column:2}
+.ig-shotnote{grid-column:3;justify-self:start;width:100%;max-width:300px;max-height:min(76vh,720px);overflow-y:auto;box-sizing:border-box;color:#f3efe7;font-size:13.5px;line-height:1.6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px;word-break:keep-all;overflow-wrap:anywhere}
 .ig-shotnote[hidden]{display:none}
-.ig-shotnote b{display:inline-block;font-size:10.5px;font-weight:700;color:#2b1d00;background:var(--brand);border-radius:4px;padding:0 5px;margin-right:5px;vertical-align:1px}
+.ig-shotnote .sn-h{display:flex;align-items:center;gap:7px;margin-bottom:8px;font-size:12.5px;font-weight:700;color:#fff}
+.ig-shotnote .sn-h b{font-size:11px;font-weight:700;color:#2b1d00;background:var(--brand);border-radius:4px;padding:1px 6px}
+.ig-shotnote ul{margin:0;padding-left:1.1em}
+.ig-shotnote li+li{margin-top:5px}
+.ig-shotnote .sn-f{margin-top:9px;font-size:11.5px;color:#a9a296}
+@media (max-width:900px){
+  .ig-modal{align-items:flex-start;overflow-y:auto;padding:14px 10px 24px}
+  .ig-wrap{max-height:none}
+  .ig-main{display:contents}   /* 모바일: 폰 → 진행 막대 → 버튼 → 촬영 설명 → BGM·목소리 (버튼이 폰 바로 아래에 오게) */
+  .ig-ctrl~*{order:2}
+  .ig-shotnote{order:1;max-width:none;max-height:none;width:min(calc(min(76vh,720px) * 9 / 16), 92vw);font-size:13px;padding:11px 13px;border-radius:12px}
+}
 .ig-phone{container-type:size}
 /* 자막 = life 채널 릴스와 같게: 한 줄, 흰 글자 + 검정 52% 둥근 상자, 글자 = 화면 폭 6.5%, 상자 가운데 = 높이 71.6% (넘치면 글자만 줄임) */
 .ig-sub{position:absolute;left:3%;right:3%;top:71.6%;transform:translateY(-50%);text-align:center;font-size:6.5cqw;pointer-events:none}
@@ -937,12 +951,12 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
 <div class="modal ig-modal" id="mInsta" hidden onclick="if(event.target===this)closeInsta()">
   <button class="ig-close" onclick="closeInsta()" aria-label="닫기" title="닫기 (Esc)">×</button>
   <div class="ig-wrap">
+    <div class="ig-main">
     <div class="ig-phone" id="igPhone" title="왼쪽·오른쪽을 누르면 이전·다음 클립, 가운데는 멈춤">
       <div class="ig-stage" id="igStage"></div>
       <div class="ig-shade"></div>
       <div class="ig-wm" id="igWm" aria-hidden="true"></div>
       <div class="ig-top"><b>릴스 <svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round'><path d='M7 10l5 5 5-5'/></svg></b><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.6-2h6.4l1.6 2h1.7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z'/><circle cx='12' cy='12.8' r='3.8'/></svg></div>
-      <div class="ig-shotnote" id="igShot" hidden></div>
       <div class="ig-sub" id="igSub"></div>
       <div class="ig-side"><span><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20.5s-7.5-4.6-7.5-10.4A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.7c0 5.8-7.5 10.4-7.5 10.4z'/></svg><small>2.1만</small></span><span><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M20.6 12a8.6 8.6 0 1 1-3.4-6.8L21 4.3l-1 3.8A8.5 8.5 0 0 1 20.6 12z'/></svg><small>312</small></span><span><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M17 2.8 20.2 6 17 9.2'/><path d='M3.8 11V9.6A3.6 3.6 0 0 1 7.4 6h12.8'/><path d='M7 21.2 3.8 18 7 14.8'/><path d='M20.2 13v1.4a3.6 3.6 0 0 1-3.6 3.6H3.8'/></svg><small>48</small></span><span><svg viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M21.5 3 10 14.2'/><path d='M21.5 3 14.6 21l-4.6-6.8L3 9.6z'/></svg><small>1,027</small></span><span><svg viewBox='0 0 24 24' fill='#fff'><circle cx='5' cy='12' r='1.8'/><circle cx='12' cy='12' r='1.8'/><circle cx='19' cy='12' r='1.8'/></svg></span><span class="ig-disc"><img src="img/logo.png" alt=""></span></div>
       <div class="ig-bottom">
@@ -950,6 +964,8 @@ body.igonly #viewer,body.igonly .ig-close{display:none}
         <div class="ig-cap"><span id="igCap"></span><span class="more">더 보기</span></div>
         <div class="ig-audio"><svg viewBox='0 0 24 24' fill='#fff'><path d='M9 17.5V5.5l11-2.5v12'/><circle cx='6.5' cy='17.5' r='2.5'/><circle cx='17.5' cy='15' r='2.5'/></svg><span id="igAudio">one_home_life · 원본 오디오</span></div>
       </div>
+    </div>
+    <aside class="ig-shotnote" id="igShot" hidden></aside>
     </div>
     <div class="ig-prog"><div class="ig-bars" id="igBars"></div><span id="igClip"></span></div>
     <div class="ig-ctrl">
@@ -2266,7 +2282,7 @@ function igOnlyStart(k) {
   openInsta(); stopInsta(); k = Math.max(0, Math.min(S.clips.length - 1, k)); IG.i = k; renderBars(0);
   // 누르기 전엔 사진도 멈춰 둔다(타이머만 멈추면 CSS 확대 애니메이션은 혼자 돌아 '벌써 재생 중'처럼 보였다)
   document.querySelectorAll('#igStage .ig-shot img').forEach(im => im.style.animationPlayState = 'paused');
-  $('#igClip').textContent = `클립 ${k + 1} / ${S.clips.length}`; $('#igPlay').textContent = '▶ 재생';
+  $('#igClip').textContent = `클립 ${k + 1} / ${S.clips.length}`; $('#igPlay').textContent = '▶ 재생'; shotNote(k);
   const go = el('button', 'ig-start', ''); go.append(el('b', null, '▶'), el('span', null, k ? `클립 ${k + 1}부터 보기` : '눌러서 보기'));
   go.onclick = e => { e.stopPropagation(); go.remove(); playClip(k); };
   $('#igPhone').append(go);
@@ -2303,13 +2319,7 @@ function playClip(i, flow) {   // flow: 앞 클립에서 자연스럽게 넘어�
   IG.chunks = subChunks(c.narration);
   { let acc = 0; const tot = IG.chunks.reduce((a, x) => a + subLen(x), 0) || 1; IG.cum = IG.chunks.map(x => (acc += subLen(x)) / tot); }
   IG.photoN = photos.length;
-  // 사진이 예시라는 표시 + 이 클립에서 찍을 컷 설명(화면을 덜 가리게 위쪽에 작게)
-  const shotTxt = c.shots.split('\n').map(x => x.trim()).filter(Boolean).join(' / ');
-  const note = $('#igShot'); note.textContent = '';
-  if (c.photos.length) note.append(el('b', null, '예시 사진'));
-  if (shotTxt) note.append('촬영: ' + shotTxt);
-  else if (c.photos.length) note.append('실제 촬영 사진이 아닌 참고용 사진입니다');
-  note.hidden = !IG.note || !note.textContent;
+  shotNote(i);
   IG.seg = null; IG.subAbs = null;
   const t = IG.sound && takeOf();
   if (t) {   // 만들어 둔 나레이션
@@ -2457,6 +2467,20 @@ async function makeVoices() {
   } finally {
     clearInterval(timer); VOICE_BUSY = false; btn.disabled = false; sel.disabled = false;
   }
+}
+// 이 클립에서 찍을 컷 설명 + 사진이 예시라는 표시 — 폰 화면 밖(옆·아래) 칸에
+function shotNote(i) {
+  const c = S.clips[i], note = $('#igShot'); note.textContent = '';
+  if (!c) { note.hidden = true; return; }
+  const lines = (c.shots || '').split('\n').map(x => x.trim().replace(/^[-·•]\s*/, '')).filter(Boolean);
+  if (!lines.length && !c.photos.length) { note.hidden = true; return; }
+  const h = el('div', 'sn-h');
+  if (c.photos.length) h.append(el('b', null, '예시 사진'));
+  h.append(`클립 ${i + 1} 촬영`);
+  note.append(h);
+  if (lines.length) { const ul = el('ul'); lines.forEach(x => ul.append(el('li', null, x))); note.append(ul); }
+  if (c.photos.length) note.append(el('div', 'sn-f', '화면의 사진은 실제 촬영본이 아닌 참고용 예시입니다'));
+  note.hidden = !IG.note;
 }
 function toggleShotNote() {
   IG.note = !IG.note; $('#igNoteBtn').classList.toggle('on', IG.note);
